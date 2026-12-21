@@ -492,7 +492,7 @@ void CLocalSquawksPlugin::LoadRange(bool announce)
 	{
 		const bool changed = m_RangeStart != m_ManualStart || m_RangeEnd != m_ManualEnd || !m_PositionName.empty();
 		if (!m_HaveSnapshot || changed)
-			ApplyManualRange(announce && changed);
+			ApplyManualRange(announce);
 		else if (announce)
 			Tell(StatusLine().c_str());
 		TakeSnapshot();
