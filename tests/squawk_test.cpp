@@ -1,0 +1,209 @@
+#include "../ESLocalSquawks/Squawk.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+namespace
+{
+
+int g_Failures = 0;
+
+void Expect(bool ok, const char* name)
+{
+	if (!ok)
+	{
+		std::cerr << "FAIL " << name << "\n";
+		++g_Failures;
+	}
+}
+
+void ExpectEq(const char* name, int got, int want)
+{
+	if (got != want)
+	{
+		std::cerr << "FAIL " << name << " got " << got << " want " << want << "\n";
+		++g_Failures;
+	}
+}
+
+void ExpectEq(const char* name, const std::string& got, const std::string& want)
+{
+	if (got != want)
+	{
+		std::cerr << "FAIL " << name << " got [" << got << "] want [" << want << "]\n";
+		++g_Failures;
+	}
+}
+
+} // namespace
+
+int main()
+{
+	using namespace ESLocalSquawks;
+
+	int code = 0;
+	Expect(ParseSquawkCode("7201", code) && code == 7201, "parse 7201");
+	Expect(!ParseSquawkCode("7208", code), "reject digit 8");
+	Expect(!ParseSquawkCode("720", code), "reject short code");
+	Expect(!ParseSquawkCode("07201", code), "reject five digits");
+
+	ExpectEq("7207 octal", OctalValue(7207), 7 * 512 + 2 * 64 + 7);
+	ExpectEq("7210 octal", OctalValue(7210), OctalValue(7207) + 1);
+	ExpectEq("display 7210", DisplayFromOctal(OctalValue(7207) + 1), 7210);
+	ExpectEq("format", FormatCode(201), std::string("0201"));
+
+	bool truncated = true;
+	std::vector<int> block = ExpandRange(7207, 7210, 64, truncated);
+	Expect(!truncated, "small range is not truncated");
+	ExpectEq("block size", static_cast<int>(block.size()), 2);
+	ExpectEq("block first", block[0], 7207);
+	ExpectEq("block second", block[1], 7210);
+
+	block = ExpandRange(7201, 7277, 512, truncated);
+	ExpectEq("7201-7277 count", static_cast<int>(block.size()), 63);
+	Expect(!truncated, "63 codes fit");
+	ExpectEq("range starts", block.front(), 7201);
+	ExpectEq("range ends", block.back(), 7277);
+
+	block = ExpandRange(7201, 7204, 2, truncated);
+	Expect(truncated, "cap truncates");
+	ExpectEq("capped size", static_cast<int>(block.size()), 2);
+
+	block = ExpandRange(7277, 7201, 64, truncated);
+	Expect(block.empty(), "inverted range is empty");
+	block = ExpandRange(7208, 7210, 64, truncated);
+	Expect(block.empty(), "illegal start is empty");
+
+	const char* ese =
+		"; comment\n"
+		"[POSITIONS]\n"
+		"EGLL_N_APP:London Control:119.730:LN:N:EGLL:APP:-:-:7201:7277\n"
+		"EGLL_S_APP:London Control:119.430:LS:S:EGLL:APP:-:-:7301:7377\n"
+		"EGLL_DEL:Heathrow Delivery:121.970:DL:-:EGLL:DEL:-:-:7201:7207\n"
+		"LHCC:Budapest Radar:133.200:BUD:-:LHCC:CTR:-:-::\n"
+		"ARGES_TOP:Bucharest Radar:121.170:AST:A:LRBB:CTR:-:-:5401:5477\n"
+		"[SIDS]\n"
+		"EGLL_N_APP:should not parse:119.730:LN:N:EGLL:APP:-:-:1111:1111\n";
+
+	const std::vector<PositionLine> positions = ParseEsePositions(ese);
+	ExpectEq("position count", static_cast<int>(positions.size()), 5);
+	Expect(positions[0].hasRange, "heathrow north has a range");
+	ExpectEq("north start", positions[0].squawkStart, 7201);
+	ExpectEq("north end", positions[0].squawkEnd, 7277);
+	Expect(!positions[3].hasRange, "empty range is not a range");
+	ExpectEq("bucharest id", positions[4].identifier, std::string("AST"));
+
+	ControllerIdentity north;
+	north.callsign = "EGLL_N_APP";
+	north.frequency = 119.730;
+	north.positionId = "LN";
+	north.identified = true;
+	const PositionLine* match = BestPosition(positions, north);
+	Expect(match != NULL && match->squawkStart == 7201, "north callsign matches the north range");
+
+	ControllerIdentity south;
+	south.callsign = "EGLL_S_APP";
+	south.frequency = 119.430;
+	const PositionLine* southMatch = BestPosition(positions, south);
+	Expect(southMatch != NULL && southMatch->squawkStart == 7301, "south does not take the north range");
+
+	ControllerIdentity delivery;
+	delivery.callsign = "egll_del";
+	delivery.frequency = 121.970;
+	const PositionLine* deliveryMatch = BestPosition(positions, delivery);
+	Expect(deliveryMatch != NULL && deliveryMatch->squawkEnd == 7207, "delivery matches with a blank middle letter");
+
+	ControllerIdentity bucharest;
+	bucharest.callsign = "LRBB_A_CTR";
+	bucharest.frequency = 121.170;
+	bucharest.positionId = "AST";
+	bucharest.identified = true;
+	const PositionLine* bucharestMatch = BestPosition(positions, bucharest);
+	Expect(bucharestMatch != NULL && bucharestMatch->squawkStart == 5401, "prefix/middle/suffix login matches");
+
+	ControllerIdentity observer;
+	observer.callsign = "EGLL_OBS";
+	observer.frequency = 199.980;
+	Expect(BestPosition(positions, observer) == NULL, "observer matches nothing");
+
+	std::vector<int> range = ExpandRange(7201, 7210, 64, truncated);
+	std::vector<int> used;
+	used.push_back(7202);
+	used.push_back(7207);
+	used.push_back(9999);
+
+	std::vector<CodeRow> struck = BuildRows(range, used, UsedStyle::Strike, 0);
+	ExpectEq("strike keeps every code", static_cast<int>(struck.size()), static_cast<int>(range.size()));
+	Expect(struck[1].code == 7202 && struck[1].used, "7202 is struck");
+	Expect(struck[0].code == 7201 && !struck[0].used, "7201 stays free");
+
+	std::vector<CodeRow> hidden = BuildRows(range, used, UsedStyle::Hide, 0);
+	ExpectEq("hide drops two", static_cast<int>(hidden.size()), static_cast<int>(range.size()) - 2);
+	ExpectEq("hide starts at the next free code", hidden[0].code, 7201);
+	ExpectEq("7202 is gone", hidden[1].code, 7203);
+
+	std::vector<CodeRow> first = BuildRows(range, used, UsedStyle::Hide, 4);
+	ExpectEq("first four free", static_cast<int>(first.size()), 4);
+	ExpectEq("first free code", first[0].code, 7201);
+	ExpectEq("fourth free code", first[3].code, 7205);
+
+	std::vector<CodeRow> firstStruck = BuildRows(range, used, UsedStyle::Strike, 4);
+	ExpectEq("first four of the block", firstStruck[3].code, 7204);
+	Expect(firstStruck[1].used, "the used code inside the window stays");
+
+	ExpectEq("free count", CountFree(range, used), static_cast<int>(range.size()) - 2);
+
+	const char* profile =
+		"LastSession\tcallsign\tEGLL_N_APP\n"
+		"Settings\tSettingsfile\t\\..\\Data\\Settings\\General.txt\n"
+		"Settings\tsector\tUK\\Data\\Sector\\UK_2026_12.sct\n";
+	const std::vector<ProfileEntry> entries = ParseProfile(profile);
+	ExpectEq(
+		"sector path",
+		ProfileValue(entries, "Settings", "sector"),
+		std::string("UK\\Data\\Sector\\UK_2026_12.sct"));
+	ExpectEq(
+		"general settings key",
+		ProfileValue(entries, "Settings", "Settingsfile"),
+		std::string("\\..\\Data\\Settings\\General.txt"));
+
+	const std::vector<std::string> relative = CandidatePaths(
+		"C:\\EuroScope\\UK\\Leeds",
+		"C:\\EuroScope",
+		"C:\\EuroScope",
+		"\\..\\Data\\Settings\\General.txt");
+	ExpectEq("profile-relative count", static_cast<int>(relative.size()), 1);
+	ExpectEq(
+		"profile-relative settings",
+		relative[0],
+		std::string("C:\\EuroScope\\UK\\Data\\Settings\\General.txt"));
+
+	const std::vector<std::string> sector = CandidatePaths(
+		"C:\\EuroScope\\UK\\Leeds",
+		"C:\\EuroScope",
+		"C:\\EuroScope",
+		"UK\\Data\\Sector\\UK_2026_12.sct");
+	Expect(!sector.empty(), "sector has candidates");
+	ExpectEq(
+		"sector against the executable",
+		sector[0],
+		std::string("C:\\EuroScope\\UK\\Data\\Sector\\UK_2026_12.sct"));
+	ExpectEq("ese sibling", EseSibling(sector[0]), std::string("C:\\EuroScope\\UK\\Data\\Sector\\UK_2026_12.ese"));
+	ExpectEq("sct2 sibling", EseSibling("D:\\Pack\\UK.sct2"), std::string("D:\\Pack\\UK.ese"));
+
+	const std::vector<std::string> absolute = CandidatePaths(
+		"C:\\EuroScope\\UK\\Leeds",
+		"C:\\EuroScope",
+		"C:\\EuroScope",
+		"D:\\Sectors\\UK.sct");
+	ExpectEq("absolute path", absolute.size() == 1 ? absolute[0] : std::string(), std::string("D:\\Sectors\\UK.sct"));
+
+	if (g_Failures != 0)
+	{
+		std::cerr << g_Failures << " failure(s)\n";
+		return 1;
+	}
+	std::cout << "squawk ok\n";
+	return 0;
+}

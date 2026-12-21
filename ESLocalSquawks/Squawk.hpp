@@ -1,0 +1,121 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+// Pure squawk-range logic. No EuroScope or Win32 types, so it can be tested
+// on its own. Codes are the four displayed digits (7201), not the octal value.
+
+namespace ESLocalSquawks
+{
+
+enum class UsedStyle
+{
+	Hide,
+	Strike
+};
+
+struct PositionLine
+{
+	std::string name;
+	std::string radio;
+	double frequency;
+	std::string identifier;
+	std::string middle;
+	std::string prefix;
+	std::string suffix;
+	int squawkStart;
+	int squawkEnd;
+	bool hasRange;
+
+	PositionLine()
+		: frequency(0.0)
+		, squawkStart(-1)
+		, squawkEnd(-1)
+		, hasRange(false)
+	{
+	}
+};
+
+struct ControllerIdentity
+{
+	std::string callsign;
+	std::string positionId;
+	double frequency;
+	bool identified;
+
+	ControllerIdentity()
+		: frequency(0.0)
+		, identified(false)
+	{
+	}
+};
+
+struct CodeRow
+{
+	int code;
+	bool used;
+};
+
+struct ProfileEntry
+{
+	std::string section;
+	std::string key;
+	std::string value;
+};
+
+// A displayed code is four digits, each 0-7. Returns false otherwise.
+bool ParseSquawkCode(const std::string& text, int& code);
+
+// Octal magnitude of a displayed code. 7207 -> 3719, 7210 -> 3720.
+int OctalValue(int display);
+int DisplayFromOctal(int value);
+
+// Inclusive. Walks in octal order, so 7207 is followed by 7210.
+// cap limits how many codes are returned. truncated is set when the
+// range was longer than cap. An inverted or illegal range is empty.
+std::vector<int> ExpandRange(int start, int end, int cap, bool& truncated);
+
+std::vector<PositionLine> ParseEsePositions(const std::string& text);
+
+// 0 means no match. Higher is better. Callsign and position id dominate
+// frequency, and a more specific prefix/suffix beats a shorter one.
+int MatchScore(const PositionLine& line, const ControllerIdentity& who);
+
+// Null when nothing scores.
+const PositionLine* BestPosition(
+	const std::vector<PositionLine>& lines,
+	const ControllerIdentity& who);
+
+// limit 0 keeps every code. Otherwise the first `limit` rows after the
+// hide filter. Strike mode keeps used codes and flags them.
+std::vector<CodeRow> BuildRows(
+	const std::vector<int>& range,
+	const std::vector<int>& used,
+	UsedStyle style,
+	int limit);
+
+int CountFree(const std::vector<int>& range, const std::vector<int>& used);
+
+std::vector<ProfileEntry> ParseProfile(const std::string& text);
+std::string ProfileValue(
+	const std::vector<ProfileEntry>& entries,
+	const std::string& section,
+	const std::string& key);
+
+// Paths EuroScope might mean by a profile value. The caller checks which
+// one exists. A value that starts with \. or /. is relative to the profile
+// file (EuroScope's own rule). Other relative values are tried against the
+// executable directory, the working directory and the profile directory.
+std::vector<std::string> CandidatePaths(
+	const std::string& profileDirectory,
+	const std::string& executableDirectory,
+	const std::string& workingDirectory,
+	const std::string& raw);
+
+// UK.sct / UK.sct2 -> UK.ese, with the same separators.
+std::string EseSibling(const std::string& sectorPath);
+
+std::string FormatCode(int code);
+
+} // namespace ESLocalSquawks
