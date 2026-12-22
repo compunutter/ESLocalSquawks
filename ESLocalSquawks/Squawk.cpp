@@ -206,6 +206,37 @@ bool ParseSquawkCode(const std::string& text, int& code)
 	return true;
 }
 
+bool ParseRangeText(const std::string& text, int& start, int& end)
+{
+	std::vector<int> codes;
+	std::string token;
+	for (std::size_t i = 0; i <= text.size(); ++i)
+	{
+		const bool digit = i < text.size()
+			&& text[i] >= '0'
+			&& text[i] <= '9';
+		if (digit)
+		{
+			token.push_back(text[i]);
+			continue;
+		}
+		if (!token.empty())
+		{
+			int code = 0;
+			if (ParseSquawkCode(token, code))
+				codes.push_back(code);
+			token.clear();
+		}
+	}
+	if (codes.size() < 2)
+		return false;
+	if (OctalValue(codes[0]) < 0 || OctalValue(codes[1]) < OctalValue(codes[0]))
+		return false;
+	start = codes[0];
+	end = codes[1];
+	return true;
+}
+
 int OctalValue(int display)
 {
 	if (display < 0 || display > 7777)

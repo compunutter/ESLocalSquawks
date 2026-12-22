@@ -48,6 +48,16 @@ int main()
 	Expect(!ParseSquawkCode("720", code), "reject short code");
 	Expect(!ParseSquawkCode("07201", code), "reject five digits");
 
+	int start = 0;
+	int end = 0;
+	Expect(ParseRangeText("5530 5535", start, end) && start == 5530 && end == 5535, "range with a space");
+	Expect(ParseRangeText("5530-5535", start, end) && start == 5530 && end == 5535, "range with a hyphen");
+	Expect(ParseRangeText("5530 5535 ESLocalSquawks", start, end) && start == 5530 && end == 5535, "range ignores a trailing callsign");
+	Expect(ParseRangeText("5530|5535", start, end) && end == 5535, "range split by a bar");
+	Expect(!ParseRangeText("5535 5530", start, end), "inverted typed range");
+	Expect(!ParseRangeText("5538 5539", start, end), "digit 8 is not a squawk");
+	Expect(!ParseRangeText("5530", start, end), "one code is not a range");
+
 	ExpectEq("7207 octal", OctalValue(7207), 7 * 512 + 2 * 64 + 7);
 	ExpectEq("7210 octal", OctalValue(7210), OctalValue(7207) + 1);
 	ExpectEq("display 7210", DisplayFromOctal(OctalValue(7207) + 1), 7210);

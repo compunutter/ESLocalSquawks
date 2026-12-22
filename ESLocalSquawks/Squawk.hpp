@@ -118,4 +118,10 @@ std::string EseSibling(const std::string& sectorPath);
 
 std::string FormatCode(int code);
 
+// First two squawk codes in the text. Digits are kept and every other
+// character is a separator, so "5530 5535", "5530-5535" and a trailing
+// callsign all work. False when there are not two codes, or the second
+// is below the first.
+bool ParseRangeText(const std::string& text, int& start, int& end);
+
 } // namespace ESLocalSquawks

@@ -121,22 +121,19 @@ int StoredInt(const char* text, int fallback)
 	return value * sign;
 }
 
-bool ParseRangeArgument(const std::string& argument, int& start, int& end)
+std::string CommandText(const char* sCommandLine)
 {
-	std::string body = argument;
-	for (std::size_t i = 0; i < body.size(); ++i)
+	std::string line = Trim(sCommandLine == NULL ? "" : sCommandLine);
+	const std::size_t pipe = line.find('|');
+	if (pipe != std::string::npos)
 	{
-		if (body[i] == '-' || body[i] == ':')
-			body[i] = ' ';
+		const std::string after = Trim(line.substr(pipe + 1));
+		if (!after.empty())
+			line = after;
 	}
-	std::string rest;
-	const std::string first = FirstWord(body, rest);
-	const std::string second = FirstWord(rest, rest);
-	if (!rest.empty() || first.empty() || second.empty())
-		return false;
-	return ESLocalSquawks::ParseSquawkCode(first, start)
-		&& ESLocalSquawks::ParseSquawkCode(second, end)
-		&& ESLocalSquawks::OctalValue(start) <= ESLocalSquawks::OctalValue(end);
+	while (!line.empty() && line[0] == '.')
+		line.erase(line.begin());
+	return line;
 }
 
 std::string ExistingPath(const std::vector<std::string>& paths)
@@ -155,7 +152,7 @@ CLocalSquawksPlugin::CLocalSquawksPlugin()
 	: EuroScopePlugIn::CPlugIn(
 		EuroScopePlugIn::COMPATIBILITY_CODE,
 		"ESLocalSquawks",
-		"1.0.0",
+		"1.0.1",
 		"George Complin",
 		"Copyright (C) 2026 George Complin")
 	, m_Visible(true)
@@ -767,9 +764,7 @@ bool CLocalSquawksPlugin::TakeCommand(const char* sCommandLine)
 {
 	if (sCommandLine == NULL)
 		return false;
-	std::string line = Trim(sCommandLine);
-	while (!line.empty() && line[0] == '.')
-		line.erase(line.begin());
+	const std::string line = CommandText(sCommandLine);
 
 	std::string argument;
 	if (!StartsWith(line, "lsq", argument))
@@ -840,7 +835,7 @@ bool CLocalSquawksPlugin::TakeCommand(const char* sCommandLine)
 	{
 		int start = 0;
 		int end = 0;
-		if (!ParseRangeArgument(rest, start, end))
+		if (!ESLocalSquawks::ParseRangeText(rest, start, end))
 		{
 			Tell("Usage: .lsq range 7201 7277");
 			return true;

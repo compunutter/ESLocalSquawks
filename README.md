@@ -4,7 +4,7 @@ EuroScope list of the local squawk range for the position you are logged in as. 
 
 ## Install
 
-EuroScope is 32-bit. A built DLL is attached to the [v1.0.0 release](https://github.com/compunutter/ESLocalSquawks/releases/tag/v1.0.0). To build it yourself, use **Release | Win32** and load `bin\Win32\Release\ESLocalSquawks.dll`.
+EuroScope is 32-bit. A built DLL is attached to the [v1.0.1 release](https://github.com/compunutter/ESLocalSquawks/releases/tag/v1.0.1). To build it yourself, use **Release | Win32** and load `bin\Win32\Release\ESLocalSquawks.dll`.
 
 1. Other SET → Plug-ins → Load, and select `ESLocalSquawks.dll`.
 2. Select **ESLocalSquawks** and move **Standard ES radar screen** (and any other scope you use) from *Forbidden to draw on types* to *Allowed to draw on types*.
