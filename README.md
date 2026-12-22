@@ -4,7 +4,7 @@ EuroScope list of the local squawk range for the position you are logged in as. 
 
 ## Install
 
-EuroScope is 32-bit. A built DLL is attached to the [v1.0.1 release](https://github.com/compunutter/ESLocalSquawks/releases/tag/v1.0.1). To build it yourself, use **Release | Win32** and load `bin\Win32\Release\ESLocalSquawks.dll`.
+EuroScope is 32-bit. A built DLL is attached to the [v1.0.2 release](https://github.com/compunutter/ESLocalSquawks/releases/tag/v1.0.2). To build it yourself, use **Release | Win32** and load `bin\Win32\Release\ESLocalSquawks.dll`.
 
 1. Other SET → Plug-ins → Load, and select `ESLocalSquawks.dll`.
 2. Select **ESLocalSquawks** and move **Standard ES radar screen** (and any other scope you use) from *Forbidden to draw on types* to *Allowed to draw on types*.
@@ -16,6 +16,8 @@ The list starts visible, at the top left of the scope. Drag it by the header. Th
 
 EuroScope's own lists can only hold flight plans. A tag item is 15 characters and cannot be struck through, so a squawk range does not fit. This plugin draws the list itself, in the EuroScope font and the usual black / green colours, and the options menu is a real EuroScope popup. Right-click the header, or left-click it without dragging, to open that menu.
 
+The header is a grey bar with a light top edge and a dark bottom edge, the same shape as a EuroScope list. Each range is its own line, then how many codes are still free. A `*` on the last range means it was typed. `first 512` is shown when the range was longer than the plugin will expand. The list is only as wide as the code columns, so there is no empty strip to the right of the codes. The position name stays in the `.lsq` reply rather than the header.
+
 The header is the only clickable part. The codes underneath do not take aircraft selects.
 
 A code is in use when any radar target, correlated or not, is wearing it. The assigned flight-plan squawk is ignored. Squawks are octal: 7207 is followed by 7210, not 7208.
@@ -26,17 +28,17 @@ A code is in use when any radar target, correlated or not, is wearing it. The as
 | How many | All. Or the first 4, 6, 8, 10 or 12 |
 | Columns | Two |
 
-The header shows the matched position, the range, a `*` when the range was typed by hand, how many codes are still free, and `first 512` if the range was longer than the plugin will expand.
-
 ## Where the range comes from
 
 EuroScope fills General Settings → Squawk interval from the logged-in position in the ESE `[POSITIONS]` line (the A-code start and end). Changing position loads that range again and wipes a number you only typed into the dialog. The plugin SDK cannot read the dialog, and the UK pack general settings do not store the interval either, so the plugin reads the same ESE fields.
+
+The official line has one start and one end. Extra squawk pairs written after that, and before the visibility latitude, are further ranges. `7200:7207:7210:7217:N051.08.51.000:...` is 7200–7207 and 7210–7217. A field that is not a squawk, including the visibility point, ends the list. An inverted pair does too.
 
 It finds the ESE from `ControllerMyself().GetSectorFileName()` when that path exists, otherwise from the sector file named in the loaded `.prf` (the VATSIM-UK profile style, including `\..\Data\...` paths). A position change reloads it. The file is not re-read every frame.
 
 Match is the login against the position name, or `prefix` / `middle` / `suffix`, with the position id and primary frequency used to break ties. A frequency on its own is not enough. An empty range (`::` in the ESE) is reported as no range.
 
-If you have typed a different interval into the dialog and it was not saved anywhere, set it with `.lsq range`. `.lsq auto` follows the position again.
+If you have typed a different interval into the dialog and it was not saved anywhere, set it with `.lsq range`. Several ranges are a comma list, `.lsq range 7201-7207,7301-7310`, or paired codes without a comma, `.lsq range 7201 7207 7301 7310`. One code is `7201-7201`. The combined list still stops at 512 codes. `.lsq auto` follows the position again.
 
 ## Commands
 
@@ -51,7 +53,7 @@ Commands work with or without the leading dot. Replies go to the `ESLocalSquawks
 | `.lsq all` | Show the whole range |
 | `.lsq 4` `6` `8` `10` `12` | Show only that many, from the start of the range |
 | `.lsq col 1` or `.lsq col 2` | One column or two |
-| `.lsq range 7201 7277` | Use this range instead of the position. Also `7201-7277` |
+| `.lsq range 7201 7277` | Use this range instead of the position. Also `7201-7277`. Several ranges: `7201-7207,7301-7310` or `7201 7207 7301 7310` |
 | `.lsq auto` | Follow the connected position again |
 | `.lsq reload` | Re-read the ESE now |
 | `.lsq file <path>` | Use this ESE, or the `.ese` beside a sector file. The path keeps its case and may contain spaces |

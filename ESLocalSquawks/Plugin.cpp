@@ -152,7 +152,7 @@ CLocalSquawksPlugin::CLocalSquawksPlugin()
 	: EuroScopePlugIn::CPlugIn(
 		EuroScopePlugIn::COMPATIBILITY_CODE,
 		"ESLocalSquawks",
-		"1.0.1",
+		"1.0.2",
 		"George Complin",
 		"Copyright (C) 2026 George Complin")
 	, m_Visible(true)
@@ -175,7 +175,7 @@ CLocalSquawksPlugin::CLocalSquawksPlugin()
 	, m_LastFunction(0)
 	, m_LastFunctionTick(0)
 {
-	m_Title = "Local squawks";
+	m_Title = "SQ";
 	m_Note = "Waiting for the position";
 }
 
@@ -255,6 +255,8 @@ void CLocalSquawksPlugin::LoadPreferences()
 	const std::string start = startPtr != NULL ? startPtr : "";
 	const char* endPtr = GetDataFromSettings("RangeEnd");
 	const std::string end = endPtr != NULL ? endPtr : "";
+	const char* rangesPtr = GetDataFromSettings("Ranges");
+	const std::string ranges = rangesPtr != NULL ? rangesPtr : "";
 	const char* esePtr = GetDataFromSettings("EseFile");
 	const std::string ese = esePtr != NULL ? esePtr : "";
 
@@ -278,14 +280,30 @@ void CLocalSquawksPlugin::LoadPreferences()
 
 	if (manual == "1")
 	{
-		const int rangeStart = StoredInt(start.c_str(), -1);
-		const int rangeEnd = StoredInt(end.c_str(), -1);
-		if (ESLocalSquawks::OctalValue(rangeStart) >= 0
-			&& ESLocalSquawks::OctalValue(rangeEnd) >= ESLocalSquawks::OctalValue(rangeStart))
+		std::vector<ESLocalSquawks::CodeSpan> spans;
+		if (!ranges.empty() && ESLocalSquawks::ParseRangeList(ranges, spans))
 		{
 			m_Manual = true;
-			m_ManualStart = rangeStart;
-			m_ManualEnd = rangeEnd;
+			m_ManualSpans = spans;
+			m_ManualStart = spans.front().start;
+			m_ManualEnd = spans.front().end;
+		}
+		else
+		{
+			const int rangeStart = StoredInt(start.c_str(), -1);
+			const int rangeEnd = StoredInt(end.c_str(), -1);
+			if (ESLocalSquawks::OctalValue(rangeStart) >= 0
+				&& ESLocalSquawks::OctalValue(rangeEnd) >= ESLocalSquawks::OctalValue(rangeStart))
+			{
+				ESLocalSquawks::CodeSpan span;
+				span.start = rangeStart;
+				span.end = rangeEnd;
+				m_Manual = true;
+				m_ManualSpans.clear();
+				m_ManualSpans.push_back(span);
+				m_ManualStart = rangeStart;
+				m_ManualEnd = rangeEnd;
+			}
 		}
 	}
 }
@@ -300,8 +318,18 @@ void CLocalSquawksPlugin::SavePreferences()
 	SaveDataToSettings("Limit", "How many squawk codes to show (0 is all)", std::to_string(m_Limit).c_str());
 	SaveDataToSettings("Columns", "Local squawk list columns", m_Columns == 1 ? "1" : "2");
 	SaveDataToSettings("Manual", "Use a typed squawk range instead of the position", m_Manual ? "1" : "0");
-	SaveDataToSettings("RangeStart", "Manual squawk range start", m_Manual ? std::to_string(m_ManualStart).c_str() : "");
-	SaveDataToSettings("RangeEnd", "Manual squawk range end", m_Manual ? std::to_string(m_ManualEnd).c_str() : "");
+	SaveDataToSettings(
+		"Ranges",
+		"Manual squawk ranges",
+		m_Manual ? ESLocalSquawks::FormatSpanList(m_ManualSpans).c_str() : "");
+	SaveDataToSettings(
+		"RangeStart",
+		"Manual squawk range start",
+		m_Manual && !m_ManualSpans.empty() ? std::to_string(m_ManualSpans.front().start).c_str() : "");
+	SaveDataToSettings(
+		"RangeEnd",
+		"Manual squawk range end",
+		m_Manual && !m_ManualSpans.empty() ? std::to_string(m_ManualSpans.front().end).c_str() : "");
 	SaveDataToSettings("EseFile", "ESE file override", EncodePath(m_EseOverride).c_str());
 }
 
@@ -406,11 +434,33 @@ std::string CLocalSquawksPlugin::LocateEse(std::string& failure) const
 	return std::string();
 }
 
+void CLocalSquawksPlugin::ClearRange()
+{
+	m_Range.clear();
+	m_Spans.clear();
+	m_RangeStart = -1;
+	m_RangeEnd = -1;
+	m_Truncated = false;
+}
+
 void CLocalSquawksPlugin::ApplyManualRange(bool announce)
 {
-	m_Range = ESLocalSquawks::ExpandRange(m_ManualStart, m_ManualEnd, kRangeCap, m_Truncated);
-	m_RangeStart = m_ManualStart;
-	m_RangeEnd = m_ManualEnd;
+	m_Spans = m_ManualSpans;
+	if (m_Spans.empty())
+	{
+		m_Range.clear();
+		m_RangeStart = -1;
+		m_RangeEnd = -1;
+		m_Truncated = false;
+	}
+	else
+	{
+		m_RangeStart = m_Spans.front().start;
+		m_RangeEnd = m_Spans.front().end;
+		m_ManualStart = m_RangeStart;
+		m_ManualEnd = m_RangeEnd;
+		m_Range = ESLocalSquawks::ExpandSpans(m_Spans, kRangeCap, m_Truncated);
+	}
 	m_PositionName.clear();
 	m_Failure.clear();
 	m_LoadedEse.clear();
@@ -425,25 +475,27 @@ void CLocalSquawksPlugin::ApplyManualRange(bool announce)
 void CLocalSquawksPlugin::RebuildRows()
 {
 	m_Rows = ESLocalSquawks::BuildRows(m_Range, m_Used, m_UsedMode, m_Limit);
-	if (m_RangeStart < 0)
+	if (m_Spans.empty())
 	{
-		m_Title = "Local squawks";
+		m_Title = "SQ";
 		m_Note = m_Failure.empty() ? "No local range" : m_Failure;
 		return;
 	}
 
-	m_Title = m_PositionName.empty() ? "SQ" : m_PositionName;
-	m_Title += "  ";
-	m_Title += ESLocalSquawks::FormatCode(m_RangeStart);
-	m_Title += "-";
-	m_Title += ESLocalSquawks::FormatCode(m_RangeEnd);
+	m_Title.clear();
+	for (std::size_t i = 0; i < m_Spans.size(); ++i)
+	{
+		if (i != 0)
+			m_Title += "\n";
+		m_Title += ESLocalSquawks::FormatSpan(m_Spans[i]);
+	}
 	if (m_Manual)
 		m_Title += "*";
-	m_Title += "   ";
+	if (m_Truncated)
+		m_Title += "\nfirst 512";
+	m_Title += "\n";
 	m_Title += std::to_string(ESLocalSquawks::CountFree(m_Range, m_Used));
 	m_Title += " free";
-	if (m_Truncated)
-		m_Title += "  first 512";
 
 	if (m_Range.empty())
 		m_Note = "Range is empty";
@@ -487,7 +539,7 @@ void CLocalSquawksPlugin::LoadRange(bool announce)
 
 	if (m_Manual)
 	{
-		const bool changed = m_RangeStart != m_ManualStart || m_RangeEnd != m_ManualEnd || !m_PositionName.empty();
+		const bool changed = m_Spans != m_ManualSpans || !m_PositionName.empty();
 		if (!m_HaveSnapshot || changed)
 			ApplyManualRange(announce);
 		else if (announce)
@@ -500,15 +552,12 @@ void CLocalSquawksPlugin::LoadRange(bool announce)
 	const std::string ese = LocateEse(failure);
 	if (ese.empty())
 	{
-		const bool changed = m_RangeStart != -1 || !m_PositionName.empty() || m_Failure != failure;
+		const bool changed = !m_Spans.empty() || !m_PositionName.empty() || m_Failure != failure;
 		if (!announce && m_HaveSnapshot && SnapshotIdentity() && !changed)
 			return;
 
-		m_Range.clear();
-		m_RangeStart = -1;
-		m_RangeEnd = -1;
+		ClearRange();
 		m_PositionName.clear();
-		m_Truncated = false;
 		m_Failure = failure;
 		m_LoadedEse.clear();
 		m_LoadedStamp = 0;
@@ -528,11 +577,8 @@ void CLocalSquawksPlugin::LoadRange(bool announce)
 	if (m_Callsign.empty())
 	{
 		const std::string failureText = "Connect, or .lsq range 7201 7277";
-		m_Range.clear();
-		m_RangeStart = -1;
-		m_RangeEnd = -1;
+		ClearRange();
 		m_PositionName.clear();
-		m_Truncated = false;
 		m_Failure = failureText;
 		m_LoadedEse = ese;
 		m_LoadedStamp = stamp;
@@ -548,13 +594,10 @@ void CLocalSquawksPlugin::LoadRange(bool announce)
 	if (text.empty())
 	{
 		const std::string failureText = "Could not read the ESE file";
-		const bool changed = m_Failure != failureText || m_RangeStart != -1;
+		const bool changed = m_Failure != failureText || !m_Spans.empty();
 		m_Failure = failureText;
-		m_Range.clear();
-		m_RangeStart = -1;
-		m_RangeEnd = -1;
+		ClearRange();
 		m_PositionName.clear();
-		m_Truncated = false;
 		m_LoadedEse = ese;
 		m_LoadedStamp = stamp;
 		RebuildRows();
@@ -579,13 +622,10 @@ void CLocalSquawksPlugin::LoadRange(bool announce)
 	if (match == NULL)
 	{
 		const std::string failureText = "No position match for " + m_Callsign;
-		const bool changed = m_Failure != failureText || m_RangeStart != -1 || !m_PositionName.empty();
-		m_Range.clear();
-		m_RangeStart = -1;
-		m_RangeEnd = -1;
+		const bool changed = m_Failure != failureText || !m_Spans.empty() || !m_PositionName.empty();
+		ClearRange();
 		m_PositionName.clear();
 		m_Failure = failureText;
-		m_Truncated = false;
 		RebuildRows();
 		if (announce || changed)
 			Tell(failureText.c_str());
@@ -596,13 +636,10 @@ void CLocalSquawksPlugin::LoadRange(bool announce)
 	if (!match->hasRange)
 	{
 		const std::string failureText = match->name + " has no squawk range in the ESE";
-		const bool changed = m_Failure != failureText || m_RangeStart != -1 || m_PositionName != match->name;
-		m_Range.clear();
-		m_RangeStart = -1;
-		m_RangeEnd = -1;
+		const bool changed = m_Failure != failureText || !m_Spans.empty() || m_PositionName != match->name;
+		ClearRange();
 		m_PositionName = match->name;
 		m_Failure = failureText;
-		m_Truncated = false;
 		RebuildRows();
 		if (announce || changed)
 			Tell(failureText.c_str());
@@ -611,14 +648,14 @@ void CLocalSquawksPlugin::LoadRange(bool announce)
 		return;
 	}
 
-	const bool changed = m_RangeStart != match->squawkStart
-		|| m_RangeEnd != match->squawkEnd
+	const bool changed = m_Spans != match->spans
 		|| m_PositionName != match->name
 		|| !m_Failure.empty();
 	m_PositionName = match->name;
+	m_Spans = match->spans;
 	m_RangeStart = match->squawkStart;
 	m_RangeEnd = match->squawkEnd;
-	m_Range = ESLocalSquawks::ExpandRange(match->squawkStart, match->squawkEnd, kRangeCap, m_Truncated);
+	m_Range = ESLocalSquawks::ExpandSpans(m_Spans, kRangeCap, m_Truncated);
 	m_Failure.clear();
 	RebuildRows();
 	if (announce || changed)
@@ -651,9 +688,9 @@ std::string CLocalSquawksPlugin::StatusLine() const
 {
 	std::ostringstream line;
 	line << (m_Visible ? "List ON" : "List OFF");
-	if (m_RangeStart >= 0)
+	if (!m_Spans.empty())
 	{
-		line << "  " << ESLocalSquawks::FormatCode(m_RangeStart) << "-" << ESLocalSquawks::FormatCode(m_RangeEnd);
+		line << "  " << ESLocalSquawks::FormatSpanList(m_Spans);
 		if (!m_PositionName.empty())
 			line << "  " << m_PositionName;
 		if (m_Manual)
@@ -833,16 +870,16 @@ bool CLocalSquawksPlugin::TakeCommand(const char* sCommandLine)
 	}
 	if (verb == "range")
 	{
-		int start = 0;
-		int end = 0;
-		if (!ESLocalSquawks::ParseRangeText(rest, start, end))
+		std::vector<ESLocalSquawks::CodeSpan> spans;
+		if (!ESLocalSquawks::ParseRangeList(rest, spans))
 		{
-			Tell("Usage: .lsq range 7201 7277");
+			Tell("Usage: .lsq range 7201 7277   or   .lsq range 7201-7207,7301-7310");
 			return true;
 		}
 		m_Manual = true;
-		m_ManualStart = start;
-		m_ManualEnd = end;
+		m_ManualSpans = spans;
+		m_ManualStart = spans.front().start;
+		m_ManualEnd = spans.front().end;
 		SavePreferences();
 		ApplyManualRange(true);
 		return true;
@@ -876,7 +913,7 @@ bool CLocalSquawksPlugin::TakeCommand(const char* sCommandLine)
 		return true;
 	}
 
-	Tell("Usage: .lsq on|off|hide|strike|all|4|6|8|10|12|col 1|2|range 7201 7277|auto|reload|file <path>");
+	Tell("Usage: .lsq on|off|hide|strike|all|4|6|8|10|12|col 1|2|range 7201-7207,7301-7310|auto|reload|file <path>");
 	return true;
 }
 

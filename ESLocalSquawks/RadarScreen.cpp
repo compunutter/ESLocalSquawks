@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -10,18 +11,17 @@ const int kObjectList = 1;
 const char* kHeaderId = "header";
 
 const COLORREF kBody = RGB(0, 0, 0);
-const COLORREF kHeader = RGB(40, 40, 40);
-const COLORREF kBorder = RGB(120, 120, 120);
-const COLORREF kTitle = RGB(210, 210, 210);
+const COLORREF kHeader = RGB(100, 100, 100);
+const COLORREF kHeaderHi = RGB(186, 186, 186);
+const COLORREF kHeaderLo = RGB(40, 40, 40);
+const COLORREF kBorder = RGB(140, 140, 140);
+const COLORREF kTitle = RGB(255, 255, 255);
 const COLORREF kFree = RGB(0, 255, 0);
 const COLORREF kUsed = RGB(150, 150, 150);
 const COLORREF kNote = RGB(180, 180, 180);
 
-const int kPadX = 6;
-const int kHeaderH = 18;
-const int kRowH = 16;
-const int kColW = 46;
-const int kColGap = 10;
+const int kPadX = 4;
+const int kColGap = 6;
 
 HFONT MakeFont(bool strike)
 {
@@ -40,6 +40,76 @@ HFONT MakeFont(bool strike)
 		DEFAULT_QUALITY,
 		DEFAULT_PITCH | FF_DONTCARE,
 		"EuroScope");
+}
+
+std::vector<std::string> SplitLines(const std::string& text)
+{
+	std::vector<std::string> lines;
+	std::string line;
+	for (std::size_t i = 0; i <= text.size(); ++i)
+	{
+		if (i == text.size() || text[i] == '\n')
+		{
+			lines.push_back(line);
+			line.clear();
+			continue;
+		}
+		if (text[i] != '\r')
+			line.push_back(text[i]);
+	}
+	if (lines.empty())
+		lines.push_back(std::string());
+	return lines;
+}
+
+int TextWidth(HDC hdc, const std::string& text)
+{
+	SIZE size;
+	size.cx = 0;
+	size.cy = 0;
+	if (!text.empty())
+		GetTextExtentPoint32A(hdc, text.c_str(), static_cast<int>(text.size()), &size);
+	return size.cx;
+}
+
+std::vector<std::string> WrapWords(HDC hdc, const std::string& text, int maxWidth)
+{
+	std::vector<std::string> lines;
+	std::string line;
+	std::string word;
+	for (std::size_t i = 0; i <= text.size(); ++i)
+	{
+		const bool boundary = i == text.size() || text[i] == ' ' || text[i] == '\n';
+		if (!boundary)
+		{
+			word.push_back(text[i]);
+			continue;
+		}
+		if (!word.empty())
+		{
+			const std::string trial = line.empty() ? word : line + " " + word;
+			if (!line.empty() && TextWidth(hdc, trial) > maxWidth)
+			{
+				lines.push_back(line);
+				line = word;
+			}
+			else
+			{
+				line = trial;
+			}
+			word.clear();
+		}
+		if (i < text.size() && text[i] == '\n')
+		{
+			lines.push_back(line);
+			line.clear();
+		}
+	}
+	if (!line.empty())
+		lines.push_back(line);
+	if (lines.empty())
+		lines.push_back(std::string());
+	return lines;
 }
 
 } // namespace
@@ -202,11 +272,10 @@ void CLocalSquawksScreen::OnRefresh(HDC hDC, int Phase)
 	m_Plugin->CollectTraffic();
 
 	const std::vector<ESLocalSquawks::CodeRow>& rows = m_Plugin->Rows();
-	const std::string title = m_Plugin->Title().empty() ? std::string("Local squawks") : m_Plugin->Title();
+	const std::string title = m_Plugin->Title().empty() ? std::string("SQ") : m_Plugin->Title();
 	const std::string note = m_Plugin->Note();
 	const int columns = m_Plugin->Columns() == 1 ? 1 : 2;
 	const int count = static_cast<int>(rows.size());
-	const int bodyRows = count == 0 ? 1 : (count + columns - 1) / columns;
 
 	const int saved = SaveDC(hDC);
 	HFONT font = MakeFont(false);
@@ -222,52 +291,110 @@ void CLocalSquawksScreen::OnRefresh(HDC hDC, int Phase)
 	SetBkMode(hDC, TRANSPARENT);
 	HGDIOBJ previous = SelectObject(hDC, font);
 
-	SIZE titleSize;
-	titleSize.cx = 80;
-	titleSize.cy = 14;
-	GetTextExtentPoint32A(hDC, title.c_str(), static_cast<int>(title.size()), &titleSize);
+	SIZE sample;
+	sample.cx = 28;
+	sample.cy = 14;
+	GetTextExtentPoint32A(hDC, "0000", 4, &sample);
+	const int colW = sample.cx > 8 ? sample.cx : 8;
+	const int textH = sample.cy > 8 ? sample.cy : 12;
+	const int rowH = textH + 1;
 
-	const int gridWidth = columns * kColW + (columns - 1) * kColGap;
-	int width = titleSize.cx;
-	if (gridWidth > width)
-		width = gridWidth;
-	if (!note.empty() && count == 0)
+	const std::vector<std::string> headerLines = SplitLines(title);
+	int contentW = colW;
+	if (count > 0)
+		contentW = columns * colW + (columns - 1) * kColGap;
+	for (std::size_t i = 0; i < headerLines.size(); ++i)
 	{
-		SIZE noteSize;
-		noteSize.cx = 0;
-		GetTextExtentPoint32A(hDC, note.c_str(), static_cast<int>(note.size()), &noteSize);
-		if (noteSize.cx > width)
-			width = noteSize.cx;
+		const int lineWidth = TextWidth(hDC, headerLines[i]);
+		if (lineWidth > contentW)
+			contentW = lineWidth;
 	}
-	width += kPadX * 2;
-	if (width < 80)
-		width = 80;
 
-	const int height = kHeaderH + bodyRows * kRowH;
+	std::vector<std::string> noteLines;
+	if (count == 0)
+	{
+		const std::string shown = note.empty() ? std::string("No local range") : note;
+		noteLines = WrapWords(hDC, shown, contentW > 168 ? contentW : 168);
+		for (std::size_t i = 0; i < noteLines.size(); ++i)
+		{
+			const int lineWidth = TextWidth(hDC, noteLines[i]);
+			if (lineWidth > contentW)
+				contentW = lineWidth;
+		}
+	}
+
+	int colGap = kColGap;
+	if (count > 0 && columns > 1)
+	{
+		const int natural = columns * colW + (columns - 1) * kColGap;
+		if (contentW > natural)
+			colGap = (contentW - columns * colW) / (columns - 1);
+		else
+			contentW = natural;
+	}
+
+	const int width = contentW + kPadX * 2;
+	const int chrome = 2;
+	const int headerLinesCount = static_cast<int>(headerLines.size());
+	const int headerH = chrome * 2 + headerLinesCount * textH;
+	const int bodyRows = count == 0
+		? (noteLines.empty() ? 1 : static_cast<int>(noteLines.size()))
+		: (count + columns - 1) / columns;
+	const int height = headerH + bodyRows * rowH;
+
 	RECT all;
 	all.left = m_X;
 	all.top = m_Y;
 	all.right = m_X + width;
 	all.bottom = m_Y + height;
 	RECT head = all;
-	head.bottom = m_Y + kHeaderH;
+	head.bottom = m_Y + headerH;
 
 	HBRUSH bodyBrush = CreateSolidBrush(kBody);
 	HBRUSH headerBrush = CreateSolidBrush(kHeader);
+	HBRUSH hiBrush = CreateSolidBrush(kHeaderHi);
+	HBRUSH loBrush = CreateSolidBrush(kHeaderLo);
 	HBRUSH frameBrush = CreateSolidBrush(kBorder);
 	FillRect(hDC, &all, bodyBrush);
 	FillRect(hDC, &head, headerBrush);
+
+	RECT hiLine = head;
+	hiLine.left = head.left + 1;
+	hiLine.right = head.right - 1;
+	hiLine.top = head.top + 1;
+	hiLine.bottom = head.top + 2;
+	FillRect(hDC, &hiLine, hiBrush);
+	RECT leftLine = head;
+	leftLine.left = head.left + 1;
+	leftLine.right = head.left + 2;
+	leftLine.top = head.top + 1;
+	leftLine.bottom = head.bottom - 1;
+	FillRect(hDC, &leftLine, hiBrush);
+	RECT loLine = head;
+	loLine.top = head.bottom - 1;
+	FillRect(hDC, &loLine, loBrush);
 	FrameRect(hDC, &all, frameBrush);
 
 	SetTextColor(hDC, kTitle);
-	const int titleY = m_Y + (kHeaderH - titleSize.cy) / 2;
-	TextOutA(hDC, m_X + kPadX, titleY > m_Y ? titleY : m_Y + 1, title.c_str(), static_cast<int>(title.size()));
+	int textY = head.top + chrome;
+	for (std::size_t i = 0; i < headerLines.size(); ++i)
+	{
+		const std::string& line = headerLines[i];
+		if (!line.empty())
+			TextOutA(hDC, m_X + kPadX, textY, line.c_str(), static_cast<int>(line.size()));
+		textY += textH;
+	}
 
 	if (count == 0)
 	{
-		const std::string shown = note.empty() ? std::string("No local range") : note;
 		SetTextColor(hDC, kNote);
-		TextOutA(hDC, m_X + kPadX, m_Y + kHeaderH + 1, shown.c_str(), static_cast<int>(shown.size()));
+		for (std::size_t i = 0; i < noteLines.size(); ++i)
+		{
+			const std::string& line = noteLines[i];
+			const int y = m_Y + headerH + static_cast<int>(i) * rowH;
+			if (!line.empty())
+				TextOutA(hDC, m_X + kPadX, y, line.c_str(), static_cast<int>(line.size()));
+		}
 	}
 	else
 	{
@@ -276,8 +403,8 @@ void CLocalSquawksScreen::OnRefresh(HDC hDC, int Phase)
 			const ESLocalSquawks::CodeRow& row = rows[static_cast<std::size_t>(index)];
 			const int column = index % columns;
 			const int line = index / columns;
-			const int x = m_X + kPadX + column * (kColW + kColGap);
-			const int y = m_Y + kHeaderH + line * kRowH + 1;
+			const int x = m_X + kPadX + column * (colW + colGap);
+			const int y = m_Y + headerH + line * rowH;
 			SelectObject(hDC, (row.used && strike != NULL) ? strike : font);
 			SetTextColor(hDC, row.used ? kUsed : kFree);
 			const std::string code = ESLocalSquawks::FormatCode(row.code);
@@ -294,5 +421,7 @@ void CLocalSquawksScreen::OnRefresh(HDC hDC, int Phase)
 		DeleteObject(strike);
 	DeleteObject(bodyBrush);
 	DeleteObject(headerBrush);
+	DeleteObject(hiBrush);
+	DeleteObject(loBrush);
 	DeleteObject(frameBrush);
 }

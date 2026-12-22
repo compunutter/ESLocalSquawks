@@ -15,6 +15,28 @@ enum class UsedStyle
 	Strike
 };
 
+struct CodeSpan
+{
+	int start;
+	int end;
+
+	CodeSpan()
+		: start(-1)
+		, end(-1)
+	{
+	}
+
+	bool operator==(const CodeSpan& other) const
+	{
+		return start == other.start && end == other.end;
+	}
+
+	bool operator!=(const CodeSpan& other) const
+	{
+		return !(*this == other);
+	}
+};
+
 struct PositionLine
 {
 	std::string name;
@@ -27,6 +49,7 @@ struct PositionLine
 	int squawkStart;
 	int squawkEnd;
 	bool hasRange;
+	std::vector<CodeSpan> spans;
 
 	PositionLine()
 		: frequency(0.0)
@@ -76,6 +99,9 @@ int DisplayFromOctal(int value);
 // range was longer than cap. An inverted or illegal range is empty.
 std::vector<int> ExpandRange(int start, int end, int cap, bool& truncated);
 
+// Concatenate spans, still stopping at cap.
+std::vector<int> ExpandSpans(const std::vector<CodeSpan>& spans, int cap, bool& truncated);
+
 std::vector<PositionLine> ParseEsePositions(const std::string& text);
 
 // 0 means no match. Higher is better. Callsign and position id dominate
@@ -117,11 +143,18 @@ std::vector<std::string> CandidatePaths(
 std::string EseSibling(const std::string& sectorPath);
 
 std::string FormatCode(int code);
+std::string FormatSpan(const CodeSpan& span);
+std::string FormatSpanList(const std::vector<CodeSpan>& spans);
 
-// First two squawk codes in the text. Digits are kept and every other
-// character is a separator, so "5530 5535", "5530-5535" and a trailing
-// callsign all work. False when there are not two codes, or the second
-// is below the first.
+// First two squawk codes in the text, as one range. Digits are kept and
+// every other character is a separator, so "5530 5535", "5530-5535" and a
+// trailing callsign all work. False when it is not exactly one ordered range.
 bool ParseRangeText(const std::string& text, int& start, int& end);
+
+// One or more ranges. A comma separates ranges ("7201-7207,7301-7310").
+// Without a comma, codes are paired ("7201 7207 7301 7310"). A comma piece
+// with one code is that code alone. False when a pair is inverted or a
+// piece cannot be paired.
+bool ParseRangeList(const std::string& text, std::vector<CodeSpan>& spans);
 
 } // namespace ESLocalSquawks

@@ -42,11 +42,11 @@ jobs:
           @"
           Local squawk list for EuroScope.
 
-          - Shows the squawk range of the position you are logged in as
+          - Grey list header, only as wide as the codes
+          - One or more squawk ranges, from the ESE or ``.lsq range``
           - Codes seen on radar are crossed out, or hidden
           - Right-click the list header for options
-          - ``.lsq`` for the command list
 
-          Load ``ESLocalSquawks.dll`` from Other SET → Plug-ins. Allow **Standard ES radar screen**, then reopen the scope.
+          Load ``ESLocalSquawks.dll`` from Other SET → Plug-ins. Allow **Standard ES radar screen**, then reopen the scope. Close EuroScope before replacing the DLL.
           "@ | Set-Content -Encoding utf8 release-notes.txt
           gh release create $tag "bin/Win32/Release/ESLocalSquawks.dll" --title "ESLocalSquawks $version" --notes-file release-notes.txt

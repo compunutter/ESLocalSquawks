@@ -206,15 +206,12 @@ bool ParseSquawkCode(const std::string& text, int& code)
 	return true;
 }
 
-bool ParseRangeText(const std::string& text, int& start, int& end)
+void CollectCodes(const std::string& text, std::vector<int>& codes)
 {
-	std::vector<int> codes;
 	std::string token;
 	for (std::size_t i = 0; i <= text.size(); ++i)
 	{
-		const bool digit = i < text.size()
-			&& text[i] >= '0'
-			&& text[i] <= '9';
+		const bool digit = i < text.size() && text[i] >= '0' && text[i] <= '9';
 		if (digit)
 		{
 			token.push_back(text[i]);
@@ -228,12 +225,78 @@ bool ParseRangeText(const std::string& text, int& start, int& end)
 			token.clear();
 		}
 	}
-	if (codes.size() < 2)
+}
+
+bool SpansFromPairs(const std::vector<int>& codes, std::vector<CodeSpan>& spans)
+{
+	if (codes.empty() || (codes.size() % 2) != 0)
 		return false;
-	if (OctalValue(codes[0]) < 0 || OctalValue(codes[1]) < OctalValue(codes[0]))
+	for (std::size_t i = 0; i < codes.size(); i += 2)
+	{
+		if (OctalValue(codes[i]) < 0 || OctalValue(codes[i + 1]) < OctalValue(codes[i]))
+			return false;
+		CodeSpan span;
+		span.start = codes[i];
+		span.end = codes[i + 1];
+		spans.push_back(span);
+	}
+	return true;
+}
+
+bool ParseRangeList(const std::string& text, std::vector<CodeSpan>& spans)
+{
+	spans.clear();
+	if (text.find(',') != std::string::npos)
+	{
+		std::size_t cursor = 0;
+		while (cursor <= text.size())
+		{
+			std::size_t cut = text.find(',', cursor);
+			if (cut == std::string::npos)
+				cut = text.size();
+			const std::string piece = text.substr(cursor, cut - cursor);
+			cursor = cut + 1;
+
+			std::vector<int> codes;
+			CollectCodes(piece, codes);
+			if (codes.empty())
+			{
+				if (cursor > text.size())
+					break;
+				continue;
+			}
+			if (codes.size() == 1)
+			{
+				if (OctalValue(codes[0]) < 0)
+					return false;
+				CodeSpan span;
+				span.start = codes[0];
+				span.end = codes[0];
+				spans.push_back(span);
+			}
+			else if (!SpansFromPairs(codes, spans))
+			{
+				return false;
+			}
+
+			if (cursor > text.size())
+				break;
+		}
+		return !spans.empty();
+	}
+
+	std::vector<int> codes;
+	CollectCodes(text, codes);
+	return SpansFromPairs(codes, spans);
+}
+
+bool ParseRangeText(const std::string& text, int& start, int& end)
+{
+	std::vector<CodeSpan> spans;
+	if (!ParseRangeList(text, spans) || spans.size() != 1 || spans[0].start == spans[0].end)
 		return false;
-	start = codes[0];
-	end = codes[1];
+	start = spans[0].start;
+	end = spans[0].end;
 	return true;
 }
 
@@ -286,6 +349,25 @@ std::string FormatCode(int code)
 	return text;
 }
 
+std::string FormatSpan(const CodeSpan& span)
+{
+	if (span.start == span.end)
+		return FormatCode(span.start);
+	return FormatCode(span.start) + "-" + FormatCode(span.end);
+}
+
+std::string FormatSpanList(const std::vector<CodeSpan>& spans)
+{
+	std::string text;
+	for (std::size_t i = 0; i < spans.size(); ++i)
+	{
+		if (i != 0)
+			text += ", ";
+		text += FormatSpan(spans[i]);
+	}
+	return text;
+}
+
 std::vector<int> ExpandRange(int start, int end, int cap, bool& truncated)
 {
 	truncated = false;
@@ -306,6 +388,32 @@ std::vector<int> ExpandRange(int start, int end, int cap, bool& truncated)
 	codes.reserve(static_cast<std::size_t>(count));
 	for (int i = 0; i < count; ++i)
 		codes.push_back(DisplayFromOctal(first + i));
+	return codes;
+}
+
+std::vector<int> ExpandSpans(const std::vector<CodeSpan>& spans, int cap, bool& truncated)
+{
+	truncated = false;
+	std::vector<int> codes;
+	if (cap < 1)
+		return codes;
+
+	for (std::size_t i = 0; i < spans.size(); ++i)
+	{
+		const int room = cap - static_cast<int>(codes.size());
+		if (room < 1)
+		{
+			truncated = true;
+			break;
+		}
+		bool part = false;
+		const std::vector<int> chunk = ExpandRange(spans[i].start, spans[i].end, room, part);
+		if (part)
+			truncated = true;
+		codes.insert(codes.end(), chunk.begin(), chunk.end());
+		if (truncated)
+			break;
+	}
 	return codes;
 }
 
@@ -385,13 +493,24 @@ std::vector<PositionLine> ParseEsePositions(const std::string& text)
 		parsed.suffix = Trim(fields[6]);
 		if (fields.size() >= 11)
 		{
-			int start = 0;
-			int finish = 0;
-			if (ParseSquawkCode(Trim(fields[9]), start) && ParseSquawkCode(Trim(fields[10]), finish))
+			for (std::size_t field = 9; field + 1 < fields.size(); field += 2)
 			{
-				parsed.squawkStart = start;
-				parsed.squawkEnd = finish;
-				parsed.hasRange = OctalValue(start) >= 0 && OctalValue(finish) >= OctalValue(start);
+				int start = 0;
+				int finish = 0;
+				if (!ParseSquawkCode(Trim(fields[field]), start) || !ParseSquawkCode(Trim(fields[field + 1]), finish))
+					break;
+				if (OctalValue(start) < 0 || OctalValue(finish) < OctalValue(start))
+					break;
+				CodeSpan span;
+				span.start = start;
+				span.end = finish;
+				parsed.spans.push_back(span);
+			}
+			if (!parsed.spans.empty())
+			{
+				parsed.squawkStart = parsed.spans.front().start;
+				parsed.squawkEnd = parsed.spans.front().end;
+				parsed.hasRange = true;
 			}
 		}
 		if (!parsed.name.empty())

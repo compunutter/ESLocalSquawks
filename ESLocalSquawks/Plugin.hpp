@@ -59,6 +59,7 @@ private:
 	std::string LocateEse(std::string& failure) const;
 	std::string ActiveProfile() const;
 	void ApplyManualRange(bool announce);
+	void ClearRange();
 	void RebuildRows();
 	std::string StatusLine() const;
 	bool TakeCommand(const char* sCommandLine);
@@ -72,6 +73,7 @@ private:
 	bool m_Manual;
 	int m_ManualStart;
 	int m_ManualEnd;
+	std::vector<ESLocalSquawks::CodeSpan> m_ManualSpans;
 	std::string m_EseOverride;
 
 	std::string m_Callsign;
@@ -90,6 +92,7 @@ private:
 	int m_RangeStart;
 	int m_RangeEnd;
 	bool m_Truncated;
+	std::vector<ESLocalSquawks::CodeSpan> m_Spans;
 	std::vector<int> m_Range;
 	std::vector<int> m_Used;
 	std::vector<ESLocalSquawks::CodeRow> m_Rows;

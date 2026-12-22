@@ -99,7 +99,75 @@ int main()
 	const std::vector<PositionLine> positions = ParseEsePositions(ese);
 	ExpectEq("position count", static_cast<int>(positions.size()), 5);
 	Expect(positions[0].hasRange, "heathrow north has a range");
-	ExpectEq("north start", positions[0].squawkStart, 7201);
+	ExpectEq("north span count", static_cast<int>(positions[0].spans.size()), 1);
+	Expect(positions[0].spans[0].start == 7201 && positions[0].spans[0].end == 7277, "north span matches the first pair");
+
+	const char* multi =
+		"[POSITIONS]\n"
+		"EGKK_APP:Gatwick Director:126.820:KK:D:EGKK:APP:-:-:7200:7207:7210:7217:N051.08.51.000:W000.11.24.000\n"
+		"EGKK_ONE:Gatwick:126.820:K1:D:EGKK:APP:-:-:7200:7207:N051.08.51.000:W000.11.24.000\n"
+		"EGKK_BAD:Gatwick:126.825:K2:D:EGKK:APP:-:-:7200:7207:7217:7210:7301:7307\n"
+		"EGKK_TWO:Gatwick:126.825:K3:D:EGKK:APP:-:-:7301:7304:7310:7312\n";
+	const std::vector<PositionLine> more = ParseEsePositions(multi);
+	ExpectEq("multi count", static_cast<int>(more.size()), 4);
+	ExpectEq("two spans before the visibility point", static_cast<int>(more[0].spans.size()), 2);
+	Expect(more[0].hasRange && more[0].squawkStart == 7200 && more[0].squawkEnd == 7207, "first pair stays the primary range");
+	Expect(more[0].spans[1].start == 7210 && more[0].spans[1].end == 7217, "second pair is kept");
+	ExpectEq("visibility point stops the scan", static_cast<int>(more[1].spans.size()), 1);
+	ExpectEq("inverted pair stops the scan", static_cast<int>(more[2].spans.size()), 1);
+	Expect(more[2].spans[0].end == 7207, "codes after an inverted pair are ignored");
+	ExpectEq("two spans and no visibility point", static_cast<int>(more[3].spans.size()), 2);
+	Expect(more[3].spans[1].start == 7310 && more[3].spans[1].end == 7312, "second span without a visibility point");
+
+	std::vector<CodeSpan> spans;
+	Expect(ParseRangeList("7201-7207,7301-7310", spans), "comma ranges");
+	ExpectEq("comma count", static_cast<int>(spans.size()), 2);
+	Expect(spans[0].start == 7201 && spans[0].end == 7207 && spans[1].start == 7301 && spans[1].end == 7310, "comma values");
+	Expect(ParseRangeList("7201 7207 7301 7310", spans), "paired codes");
+	ExpectEq("paired count", static_cast<int>(spans.size()), 2);
+	Expect(ParseRangeList("7201, 7305", spans), "single codes");
+	Expect(spans.size() == 2 && spans[0].start == 7201 && spans[0].end == 7201 && spans[1].start == 7305, "a comma piece with one code is that code");
+	Expect(!ParseRangeList("7201 7207 7301", spans), "an odd number of codes is not a range list");
+	Expect(!ParseRangeList("7201-7207,7310-7301", spans), "an inverted piece rejects the list");
+	Expect(ParseRangeList("5530 5535 ESLocalSquawks", spans) && spans.size() == 1, "a trailing name is not a code");
+	Expect(!ParseRangeText("7201 7207 7301 7310", start, end), "two ranges are not a single range");
+
+	CodeSpan only;
+	only.start = 7201;
+	only.end = 7201;
+	ExpectEq("format one code", FormatSpan(only), std::string("7201"));
+	ExpectEq("format span", FormatSpan(spans[0]), std::string("5530-5535"));
+	spans[0].start = 7200;
+	spans[0].end = 7207;
+	spans.resize(2);
+	spans[1].start = 7301;
+	spans[1].end = 7310;
+	ExpectEq("format list", FormatSpanList(spans), std::string("7200-7207, 7301-7310"));
+
+	bool spanTruncated = false;
+	std::vector<CodeSpan> blocks;
+	CodeSpan firstSpan;
+	firstSpan.start = 7201;
+	firstSpan.end = 7204;
+	CodeSpan secondSpan;
+	secondSpan.start = 7301;
+	secondSpan.end = 7304;
+	blocks.push_back(firstSpan);
+	blocks.push_back(secondSpan);
+	std::vector<int> joined = ExpandSpans(blocks, 512, spanTruncated);
+	Expect(!spanTruncated, "both spans fit");
+	ExpectEq("joined size", static_cast<int>(joined.size()), 8);
+	ExpectEq("joined first", joined.front(), 7201);
+	ExpectEq("joined across the gap", joined[4], 7301);
+	ExpectEq("joined last", joined.back(), 7304);
+	joined = ExpandSpans(blocks, 6, spanTruncated);
+	Expect(spanTruncated, "the cap stops in the second span");
+	ExpectEq("capped joined size", static_cast<int>(joined.size()), 6);
+	ExpectEq("capped joined last", joined.back(), 7302);
+	joined = ExpandSpans(blocks, 4, spanTruncated);
+	Expect(spanTruncated, "a full first span still counts as truncated");
+	ExpectEq("first span only", static_cast<int>(joined.size()), 4);
+	ExpectEq("stopped at the end of the first span", joined.back(), 7204);
 	ExpectEq("north end", positions[0].squawkEnd, 7277);
 	Expect(!positions[3].hasRange, "empty range is not a range");
 	ExpectEq("bucharest id", positions[4].identifier, std::string("AST"));
