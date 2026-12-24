@@ -4,7 +4,7 @@ EuroScope list of the local squawk range for the position you are logged in as. 
 
 ## Install
 
-EuroScope is 32-bit. A built DLL is attached to the [v1.0.2 release](https://github.com/compunutter/ESLocalSquawks/releases/tag/v1.0.2). To build it yourself, use **Release | Win32** and load `bin\Win32\Release\ESLocalSquawks.dll`.
+EuroScope is 32-bit. A built DLL is attached to the [v1.1.0 release](https://github.com/compunutter/ESLocalSquawks/releases/tag/v1.1.0). To build it yourself, use **Release | Win32** and load `bin\Win32\Release\ESLocalSquawks.dll`.
 
 1. Other SET → Plug-ins → Load, and select `ESLocalSquawks.dll`.
 2. Select **ESLocalSquawks** and move **Standard ES radar screen** (and any other scope you use) from *Forbidden to draw on types* to *Allowed to draw on types*.
@@ -33,7 +33,7 @@ A code is in use when any radar target, correlated or not, is wearing it. The as
 |---|---|
 | Used codes | Crossed out. Hide drops them, then "first 8" means the next 8 free |
 | How many | All. Or the first 4, 6, 8, 10 or 12 |
-| Columns | Two |
+| Columns | Four, which fills the width under the title bar. Or one or two |
 
 ## Where the range comes from
 
@@ -59,7 +59,7 @@ Commands work with or without the leading dot. Replies go to the `ESLocalSquawks
 | `.lsq strike` or `.lsq cross` | Cross them out instead |
 | `.lsq all` | Show the whole range |
 | `.lsq 4` `6` `8` `10` `12` | Show only that many, from the start of the range |
-| `.lsq col 1` or `.lsq col 2` | One column or two |
+| `.lsq col 1` `2` `4` | One, two or four columns |
 | `.lsq range 7201 7277` | Use this range instead of the position. Also `7201-7277`. Several ranges: `7201-7207,7301-7310` or `7201 7207 7301 7310` |
 | `.lsq auto` | Follow the connected position again |
 | `.lsq reload` | Re-read the ESE now |

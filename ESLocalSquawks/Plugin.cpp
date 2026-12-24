@@ -21,6 +21,7 @@ const int kFunctionLimit10 = 10;
 const int kFunctionLimit12 = 12;
 const int kFunctionOneColumn = 21;
 const int kFunctionTwoColumns = 22;
+const int kFunctionFourColumns = 23;
 const int kFunctionReload = 30;
 const int kFunctionHideList = 31;
 const int kFunctionAuto = 32;
@@ -153,7 +154,7 @@ CLocalSquawksPlugin::CLocalSquawksPlugin()
 	: EuroScopePlugIn::CPlugIn(
 		EuroScopePlugIn::COMPATIBILITY_CODE,
 		"ESLocalSquawks",
-		"1.0.2",
+		"1.1.0",
 		"George Complin",
 		"Copyright (C) 2026 George Complin")
 	, m_Visible(true)
@@ -161,7 +162,7 @@ CLocalSquawksPlugin::CLocalSquawksPlugin()
 	, m_PreferencesLoaded(false)
 	, m_UsedMode(ESLocalSquawks::UsedStyle::Strike)
 	, m_Limit(0)
-	, m_Columns(2)
+	, m_Columns(4)
 	, m_Manual(false)
 	, m_ManualStart(-1)
 	, m_ManualEnd(-1)
@@ -250,8 +251,10 @@ void CLocalSquawksPlugin::LoadPreferences()
 	const std::string used = usedPtr != NULL ? usedPtr : "";
 	const char* limitPtr = GetDataFromSettings("Limit");
 	const std::string limit = limitPtr != NULL ? limitPtr : "";
-	const char* columnsPtr = GetDataFromSettings("Columns");
+	const char* columnsPtr = GetDataFromSettings("ListColumns");
 	const std::string columns = columnsPtr != NULL ? columnsPtr : "";
+	const char* oldColumnsPtr = GetDataFromSettings("Columns");
+	const std::string oldColumns = oldColumnsPtr != NULL ? oldColumnsPtr : "";
 	const char* manualPtr = GetDataFromSettings("Manual");
 	const std::string manual = manualPtr != NULL ? manualPtr : "";
 	const char* startPtr = GetDataFromSettings("RangeStart");
@@ -275,8 +278,12 @@ void CLocalSquawksPlugin::LoadPreferences()
 	if (storedLimit == 0 || storedLimit == 4 || storedLimit == 6 || storedLimit == 8 || storedLimit == 10 || storedLimit == 12)
 		m_Limit = storedLimit;
 
+	// Up to 1.0.2 the setting was "Columns", and always saved. Two was the default then, so
+	// only a one says that somebody chose it.
+	if (columns.empty() && oldColumns == "1")
+		m_Columns = 1;
 	const int storedColumns = StoredInt(columns.c_str(), m_Columns);
-	if (storedColumns == 1 || storedColumns == 2)
+	if (storedColumns == 1 || storedColumns == 2 || storedColumns == 4)
 		m_Columns = storedColumns;
 
 	if (!ese.empty())
@@ -321,7 +328,7 @@ void CLocalSquawksPlugin::SavePreferences()
 		"Hide or strike squawk codes seen on radar",
 		m_UsedMode == ESLocalSquawks::UsedStyle::Hide ? "hide" : "strike");
 	SaveDataToSettings("Limit", "How many squawk codes to show (0 is all)", std::to_string(m_Limit).c_str());
-	SaveDataToSettings("Columns", "Local squawk list columns", m_Columns == 1 ? "1" : "2");
+	SaveDataToSettings("ListColumns", "Local squawk list columns", std::to_string(m_Columns).c_str());
 	SaveDataToSettings("Manual", "Use a typed squawk range instead of the position", m_Manual ? "1" : "0");
 	SaveDataToSettings(
 		"Ranges",
@@ -702,7 +709,7 @@ std::string CLocalSquawksPlugin::StatusLine() const
 	}
 	line << (m_UsedMode == ESLocalSquawks::UsedStyle::Hide ? "  hide" : "  strike");
 	line << (m_Limit == 0 ? "  all" : "  first " + std::to_string(m_Limit));
-	line << (m_Columns == 1 ? "  1 column" : "  2 columns");
+	line << (m_Columns == 1 ? "  1 column" : "  " + std::to_string(m_Columns) + " columns");
 	return line.str();
 }
 
@@ -722,6 +729,7 @@ void CLocalSquawksPlugin::OpenOptions(RECT area)
 	AddPopupListElement("First 12", "", kFunctionLimit12, false, m_Limit == 12 ? on : off, false, false);
 	AddPopupListElement("One column", "", kFunctionOneColumn, false, m_Columns == 1 ? on : off, false, false);
 	AddPopupListElement("Two columns", "", kFunctionTwoColumns, false, m_Columns == 2 ? on : off, false, false);
+	AddPopupListElement("Four columns", "", kFunctionFourColumns, false, m_Columns == 4 ? on : off, false, false);
 	AddPopupListElement("Use position range", "", kFunctionAuto, false, m_Manual ? off : on, false, false);
 	AddPopupListElement("Reload", "", kFunctionReload, false, EuroScopePlugIn::POPUP_ELEMENT_NO_CHECKBOX, false, false);
 	AddPopupListElement(m_Collapsed ? "Expand" : "Collapse", "", kFunctionCollapse, false, EuroScopePlugIn::POPUP_ELEMENT_NO_CHECKBOX, false, false);
@@ -779,6 +787,9 @@ void CLocalSquawksPlugin::HandleFunction(int functionId)
 		break;
 	case kFunctionTwoColumns:
 		m_Columns = 2;
+		break;
+	case kFunctionFourColumns:
+		m_Columns = 4;
 		break;
 	case kFunctionReload:
 		m_HaveSnapshot = false;
@@ -875,8 +886,10 @@ bool CLocalSquawksPlugin::TakeCommand(const char* sCommandLine)
 			HandleFunction(kFunctionOneColumn);
 		else if (which == "2")
 			HandleFunction(kFunctionTwoColumns);
+		else if (which == "4")
+			HandleFunction(kFunctionFourColumns);
 		else
-			Tell("Usage: .lsq col 1|2");
+			Tell("Usage: .lsq col 1|2|4");
 		m_LastFunctionTick = 0;
 		return true;
 	}
@@ -925,7 +938,7 @@ bool CLocalSquawksPlugin::TakeCommand(const char* sCommandLine)
 		return true;
 	}
 
-	Tell("Usage: .lsq on|off|hide|strike|all|4|6|8|10|12|col 1|2|range 7201-7207,7301-7310|auto|reload|file <path>");
+	Tell("Usage: .lsq on|off|hide|strike|all|4|6|8|10|12|col 1|2|4|range 7201-7207,7301-7310|auto|reload|file <path>");
 	return true;
 }
 

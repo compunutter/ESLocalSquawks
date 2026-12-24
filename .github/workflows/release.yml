@@ -44,7 +44,8 @@ jobs:
 
           - Title bar with menu, collapse and hide buttons, matching ESMiniView and ESWebView
           - One or more squawk ranges, from the ESE or ``.lsq range``
-          - Codes seen on radar are crossed out, or hidden
+          - Four columns by default, so the list is shorter. One or two are still in the options
+          - Codes seen on radar are crossed out, or hidden. Earlier versions underlined them by mistake
           - Menu button, or right-click the title, for options
 
           Load ``ESLocalSquawks.dll`` from Other SET → Plug-ins. Allow **Standard ES radar screen**, then reopen the scope. Close EuroScope before replacing the DLL.

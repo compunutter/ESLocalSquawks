@@ -14,10 +14,9 @@ const int kEdge = 4;
 const int kBar = 22;
 const int kButton = 22;
 
-const int kMargin = 10;
-const int kPad = 5;			// above and below each block of text
-const int kColumnGap = 16;
-const int kNoteWidth = 168;
+const int kMargin = 9;
+const int kPad = 4;			// above and below each block of text
+const int kColumnGap = 9;
 
 HFONT MakeFont(int weight, bool strike)
 {
@@ -92,10 +91,8 @@ ListParts DrawList(HDC dc, int x, int y, const ListContent& content)
 		const int beside = i == 0 && freeWidth > 0 ? kMargin + freeWidth : 0;
 		inner = std::max(inner, static_cast<int>(Measure(dc, content.ranges[i]).cx) + beside + 2 * (kMargin - kEdge));
 	}
-	if (content.rows.empty())
-		inner = std::max(inner, kNoteWidth);
-	else
-		inner = std::max(inner, columns * static_cast<int>(code.cx) + (columns - 1) * kColumnGap + 2 * (kMargin - kEdge));
+	// The same width with and without codes, so the list does not jump when they arrive.
+	inner = std::max(inner, columns * static_cast<int>(code.cx) + (columns - 1) * kColumnGap + 2 * (kMargin - kEdge));
 	const int width = inner + 2 * kEdge;
 	const int textWidth = width - 2 * kMargin;
 

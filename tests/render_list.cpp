@@ -50,14 +50,17 @@ int main(int argc, char** argv)
 	const HBRUSH scope = CreateSolidBrush(RGB(0, 0, 128));
 	FillRect(dc, &all, scope);
 
-	DrawList(dc, 10, 10, Sample(40, 2));
+	DrawList(dc, 10, 10, Sample(40, 4));
 	DrawList(dc, 170, 10, Sample(8, 1));
+	DrawList(dc, 170, 230, Sample(8, 4));
+	DrawList(dc, 10, 300, Sample(6, 4));
+	DrawList(dc, 330, 230, Sample(24, 2));
 
-	ListContent several = Sample(12, 2);
+	ListContent several = Sample(12, 4);
 	several.ranges = { "7201-7207", "7301-7310", "first 512" };
 	DrawList(dc, 330, 10, several);
 
-	ListContent collapsed = Sample(40, 2);
+	ListContent collapsed = Sample(40, 4);
 	collapsed.collapsed = true;
 	DrawList(dc, 490, 10, collapsed);
 
@@ -66,7 +69,7 @@ int main(int argc, char** argv)
 	DrawList(dc, 650, 10, waiting);
 	waiting.note = "EGTE_APP has no squawk range in C:\\Users\\someone\\AppData\\Roaming\\EuroScope\\UK\\Data\\Sector\\UK.ese";
 	DrawList(dc, 650, 100, waiting);
-	ListContent none = Sample(0, 2);
+	ListContent none = Sample(0, 4);
 	none.free = "0 free";
 	none.note = "None free";
 	DrawList(dc, 650, 230, none);

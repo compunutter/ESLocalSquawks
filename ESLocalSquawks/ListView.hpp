@@ -19,7 +19,7 @@ struct ListContent
 	std::string free;					// "40 free"
 	std::string note;					// shown when there are no codes
 	std::vector<CodeRow> rows;
-	int columns = 2;
+	int columns = 4;
 	bool collapsed = false;
 };
 
