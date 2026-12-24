@@ -21,6 +21,9 @@
     <ClCompile Include="Files.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ListView.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Plugin.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -35,6 +38,9 @@
     <ClInclude Include="Files.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ListView.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Plugin.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -42,6 +48,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Squawk.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Theme.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="sdk\EuroScopePlugIn.h">

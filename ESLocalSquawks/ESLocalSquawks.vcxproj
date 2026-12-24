@@ -100,15 +100,18 @@
   <ItemGroup>
     <ClCompile Include="ESLocalSquawks.cpp" />
     <ClCompile Include="Files.cpp" />
+    <ClCompile Include="ListView.cpp" />
     <ClCompile Include="Plugin.cpp" />
     <ClCompile Include="RadarScreen.cpp" />
     <ClCompile Include="Squawk.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Files.hpp" />
+    <ClInclude Include="ListView.hpp" />
     <ClInclude Include="Plugin.hpp" />
     <ClInclude Include="RadarScreen.hpp" />
     <ClInclude Include="Squawk.hpp" />
+    <ClInclude Include="Theme.hpp" />
     <ClInclude Include="sdk\EuroScopePlugIn.h" />
   </ItemGroup>
   <ItemGroup>

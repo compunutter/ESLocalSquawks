@@ -33,11 +33,13 @@ public:
 	virtual void OnFunctionCall(int FunctionId, const char* sItemString, POINT Pt, RECT Area);
 
 	bool Visible() const { return m_Visible; }
+	bool Collapsed() const { return m_Collapsed; }
 	ESLocalSquawks::UsedStyle UsedMode() const { return m_UsedMode; }
 	int Limit() const { return m_Limit; }
 	int Columns() const { return m_Columns; }
 
-	const std::string& Title() const { return m_Title; }
+	const std::vector<std::string>& Ranges() const { return m_RangeLines; }
+	const std::string& FreeText() const { return m_FreeText; }
 	const std::string& Note() const { return m_Note; }
 	const std::vector<ESLocalSquawks::CodeRow>& Rows() const { return m_Rows; }
 
@@ -45,6 +47,8 @@ public:
 	void EnsureLoaded();
 	void OpenOptions(RECT area);
 	void HandleFunction(int functionId);
+	void HideList();
+	void ToggleCollapsed();
 	void UnregisterScreen(CLocalSquawksScreen* screen);
 	void LoadPreferences();
 
@@ -65,6 +69,7 @@ private:
 	bool TakeCommand(const char* sCommandLine);
 
 	bool m_Visible;
+	bool m_Collapsed;
 	bool m_PreferencesLoaded;
 	ESLocalSquawks::UsedStyle m_UsedMode;
 	int m_Limit;
@@ -96,7 +101,8 @@ private:
 	std::vector<int> m_Range;
 	std::vector<int> m_Used;
 	std::vector<ESLocalSquawks::CodeRow> m_Rows;
-	std::string m_Title;
+	std::vector<std::string> m_RangeLines;
+	std::string m_FreeText;
 	std::string m_Note;
 	std::string m_Failure;
 

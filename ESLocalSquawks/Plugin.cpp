@@ -24,6 +24,7 @@ const int kFunctionTwoColumns = 22;
 const int kFunctionReload = 30;
 const int kFunctionHideList = 31;
 const int kFunctionAuto = 32;
+const int kFunctionCollapse = 33;
 
 std::string Trim(const std::string& text)
 {
@@ -156,6 +157,7 @@ CLocalSquawksPlugin::CLocalSquawksPlugin()
 		"George Complin",
 		"Copyright (C) 2026 George Complin")
 	, m_Visible(true)
+	, m_Collapsed(false)
 	, m_PreferencesLoaded(false)
 	, m_UsedMode(ESLocalSquawks::UsedStyle::Strike)
 	, m_Limit(0)
@@ -175,7 +177,6 @@ CLocalSquawksPlugin::CLocalSquawksPlugin()
 	, m_LastFunction(0)
 	, m_LastFunctionTick(0)
 {
-	m_Title = "SQ";
 	m_Note = "Waiting for the position";
 }
 
@@ -243,6 +244,8 @@ void CLocalSquawksPlugin::LoadPreferences()
 
 	const char* visiblePtr = GetDataFromSettings("Visible");
 	const std::string visible = visiblePtr != NULL ? visiblePtr : "";
+	const char* collapsedPtr = GetDataFromSettings("Collapsed");
+	const std::string collapsed = collapsedPtr != NULL ? collapsedPtr : "";
 	const char* usedPtr = GetDataFromSettings("Used");
 	const std::string used = usedPtr != NULL ? usedPtr : "";
 	const char* limitPtr = GetDataFromSettings("Limit");
@@ -262,6 +265,7 @@ void CLocalSquawksPlugin::LoadPreferences()
 
 	if (visible == "0")
 		m_Visible = false;
+	m_Collapsed = collapsed == "1";
 	if (used == "hide")
 		m_UsedMode = ESLocalSquawks::UsedStyle::Hide;
 	if (used == "strike")
@@ -311,6 +315,7 @@ void CLocalSquawksPlugin::LoadPreferences()
 void CLocalSquawksPlugin::SavePreferences()
 {
 	SaveDataToSettings("Visible", "Show the local squawk list", m_Visible ? "1" : "0");
+	SaveDataToSettings("Collapsed", "Show only the title bar of the local squawk list", m_Collapsed ? "1" : "0");
 	SaveDataToSettings(
 		"Used",
 		"Hide or strike squawk codes seen on radar",
@@ -475,27 +480,21 @@ void CLocalSquawksPlugin::ApplyManualRange(bool announce)
 void CLocalSquawksPlugin::RebuildRows()
 {
 	m_Rows = ESLocalSquawks::BuildRows(m_Range, m_Used, m_UsedMode, m_Limit);
+	m_RangeLines.clear();
+	m_FreeText.clear();
 	if (m_Spans.empty())
 	{
-		m_Title = "SQ";
 		m_Note = m_Failure.empty() ? "No local range" : m_Failure;
 		return;
 	}
 
-	m_Title.clear();
 	for (std::size_t i = 0; i < m_Spans.size(); ++i)
-	{
-		if (i != 0)
-			m_Title += "\n";
-		m_Title += ESLocalSquawks::FormatSpan(m_Spans[i]);
-	}
+		m_RangeLines.push_back(ESLocalSquawks::FormatSpan(m_Spans[i]));
 	if (m_Manual)
-		m_Title += "*";
+		m_RangeLines.back() += "*";
 	if (m_Truncated)
-		m_Title += "\nfirst 512";
-	m_Title += "\n";
-	m_Title += std::to_string(ESLocalSquawks::CountFree(m_Range, m_Used));
-	m_Title += " free";
+		m_RangeLines.push_back("first 512");
+	m_FreeText = std::to_string(ESLocalSquawks::CountFree(m_Range, m_Used)) + " free";
 
 	if (m_Range.empty())
 		m_Note = "Range is empty";
@@ -725,7 +724,23 @@ void CLocalSquawksPlugin::OpenOptions(RECT area)
 	AddPopupListElement("Two columns", "", kFunctionTwoColumns, false, m_Columns == 2 ? on : off, false, false);
 	AddPopupListElement("Use position range", "", kFunctionAuto, false, m_Manual ? off : on, false, false);
 	AddPopupListElement("Reload", "", kFunctionReload, false, EuroScopePlugIn::POPUP_ELEMENT_NO_CHECKBOX, false, false);
+	AddPopupListElement(m_Collapsed ? "Expand" : "Collapse", "", kFunctionCollapse, false, EuroScopePlugIn::POPUP_ELEMENT_NO_CHECKBOX, false, false);
 	AddPopupListElement("Hide list", "", kFunctionHideList, false, EuroScopePlugIn::POPUP_ELEMENT_NO_CHECKBOX, false, true);
+}
+
+void CLocalSquawksPlugin::HideList()
+{
+	m_Visible = false;
+	SavePreferences();
+	Tell("List hidden. .lsq on");
+	Publish();
+}
+
+void CLocalSquawksPlugin::ToggleCollapsed()
+{
+	m_Collapsed = !m_Collapsed;
+	SavePreferences();
+	Publish();
 }
 
 void CLocalSquawksPlugin::HandleFunction(int functionId)
@@ -773,10 +788,10 @@ void CLocalSquawksPlugin::HandleFunction(int functionId)
 		SavePreferences();
 		return;
 	case kFunctionHideList:
-		m_Visible = false;
-		SavePreferences();
-		Tell("List hidden. .lsq on");
-		Publish();
+		HideList();
+		return;
+	case kFunctionCollapse:
+		ToggleCollapsed();
 		return;
 	case kFunctionAuto:
 		m_Manual = false;
@@ -826,10 +841,7 @@ bool CLocalSquawksPlugin::TakeCommand(const char* sCommandLine)
 	}
 	if (verb == "off")
 	{
-		m_Visible = false;
-		SavePreferences();
-		Tell("List hidden. .lsq on");
-		Publish();
+		HideList();
 		return true;
 	}
 	if (verb == "hide")
