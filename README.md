@@ -2,6 +2,8 @@
 
 EuroScope list of the local squawk range for the position you are logged in as. Codes that an aircraft is already wearing are crossed out, or dropped, so the next free code is the one you can see.
 
+![The squawk list with four codes crossed out](docs/list.png)
+
 ## Install
 
 EuroScope is 32-bit. A built DLL is attached to the [v1.1.0 release](https://github.com/compunutter/ESLocalSquawks/releases/tag/v1.1.0). To build it yourself, use **Release | Win32** and load `bin\Win32\Release\ESLocalSquawks.dll`.
@@ -34,6 +36,10 @@ A code is in use when any radar target, correlated or not, is wearing it. The as
 | Used codes | Crossed out. Hide drops them, then "first 8" means the next 8 free |
 | How many | All. Or the first 4, 6, 8, 10 or 12 |
 | Columns | Four, which fills the width under the title bar. Or one or two |
+
+![Two ranges, the first 8 free codes, two columns, and collapsed](docs/layouts.png)
+
+From left to right: two ranges, the first 8 with used codes hidden, the first 10 in two columns, and collapsed.
 
 ## Where the range comes from
 
@@ -73,4 +79,4 @@ The EuroScope plugin header and import library are already in [ESLocalSquawks/sd
 
 Open [ESLocalSquawks.sln](ESLocalSquawks.sln), choose **Release** and **Win32**, and build. Do not build x64: EuroScope will not load it.
 
-The squawk-range logic has no Windows calls. `tests/squawk_test.cpp` compiles with `g++ -std=c++17`. `tests/render_list.cpp` draws the list into a bitmap without EuroScope.
+The squawk-range logic has no Windows calls. `tests/squawk_test.cpp` compiles with `g++ -std=c++17`. `tests/render_list.cpp` draws the list into bitmaps without EuroScope, including the pictures here.

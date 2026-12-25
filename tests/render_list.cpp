@@ -1,6 +1,7 @@
-// Draws the list in its various states into a bitmap, to look at without EuroScope.
+// Draws the list into bitmaps, to look at without EuroScope: its various states in one, and
+// the two pictures of the README.
 //   cl /EHsc /std:c++17 tests\render_list.cpp ESLocalSquawks\ListView.cpp ESLocalSquawks\Squawk.cpp user32.lib gdi32.lib
-//   render_list list.bmp
+//   render_list <folder>		writes states.bmp, list.bmp and layouts.bmp
 
 #include "../ESLocalSquawks/ListView.hpp"
 
@@ -11,80 +12,117 @@ using namespace ESLocalSquawks;
 namespace
 {
 
-ListContent Sample(int count, int columns)
+// What the plugin shows for these ranges when these codes are on the radar.
+ListContent Sample(const std::string& ranges, const std::vector<int>& used, int columns, int limit = 0,
+	UsedStyle style = UsedStyle::Strike)
 {
 	ListContent content;
-	content.ranges.push_back("0401-0450*");
-	content.free = "37 free";
+	std::vector<CodeSpan> spans;
+	ParseRangeList(ranges, spans);
+	for (const CodeSpan& span : spans)
+		content.ranges.push_back(FormatSpan(span));
+	bool truncated = false;
+	const std::vector<int> range = ExpandSpans(spans, 512, truncated);
+	if (truncated)
+		content.ranges.push_back("first 512");
+	content.free = std::to_string(CountFree(range, used)) + " free";
+	content.rows = BuildRows(range, used, style, limit);
 	content.columns = columns;
-	for (int i = 0; i < count; ++i)
-	{
-		CodeRow row;
-		const int value = 0401 + i;
-		row.code = (value >> 9) * 1000 + (value >> 6 & 7) * 100 + (value >> 3 & 7) * 10 + (value & 7);
-		row.used = i == 1 || i == 4 || i == 5;
-		content.rows.push_back(row);
-	}
+	if (content.rows.empty())
+		content.note = "None free";
 	return content;
 }
+
+class Canvas
+{
+public:
+	Canvas(int width, int height)
+		: m_Width(width)
+		, m_Height(height)
+	{
+		m_Info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+		m_Info.bmiHeader.biWidth = width;
+		m_Info.bmiHeader.biHeight = height;
+		m_Info.bmiHeader.biPlanes = 1;
+		m_Info.bmiHeader.biBitCount = 32;
+		dc = CreateCompatibleDC(NULL);
+		m_Bitmap = CreateDIBSection(dc, &m_Info, DIB_RGB_COLORS, &m_Bits, NULL, 0);
+		m_Old = SelectObject(dc, m_Bitmap);
+		const RECT all = { 0, 0, width, height };
+		SetDCBrushColor(dc, RGB(0, 0, 128));
+		FillRect(dc, &all, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+	}
+
+	~Canvas()
+	{
+		SelectObject(dc, m_Old);
+		DeleteObject(m_Bitmap);
+		DeleteDC(dc);
+	}
+
+	bool Save(const std::string& path) const
+	{
+		GdiFlush();
+		BITMAPFILEHEADER file = {};
+		file.bfType = 0x4D42;
+		file.bfOffBits = sizeof(file) + sizeof(m_Info.bmiHeader);
+		file.bfSize = file.bfOffBits + m_Width * m_Height * 4;
+		FILE* out = m_Bits != NULL ? std::fopen(path.c_str(), "wb") : NULL;
+		if (out == NULL)
+			return false;
+		std::fwrite(&file, sizeof(file), 1, out);
+		std::fwrite(&m_Info.bmiHeader, sizeof(m_Info.bmiHeader), 1, out);
+		std::fwrite(m_Bits, 4, m_Width * m_Height, out);
+		return std::fclose(out) == 0;
+	}
+
+	HDC dc;
+
+private:
+	int m_Width;
+	int m_Height;
+	BITMAPINFO m_Info = {};
+	HBITMAP m_Bitmap;
+	HGDIOBJ m_Old;
+	void* m_Bits = NULL;
+};
 
 } // namespace
 
 int main(int argc, char** argv)
 {
-	const int width = 860;
-	const int height = 500;
-	BITMAPINFO info = {};
-	info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-	info.bmiHeader.biWidth = width;
-	info.bmiHeader.biHeight = height;
-	info.bmiHeader.biPlanes = 1;
-	info.bmiHeader.biBitCount = 32;
-	void* bits = NULL;
-	const HDC dc = CreateCompatibleDC(NULL);
-	const HBITMAP bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, NULL, 0);
-	if (bitmap == NULL)
-		return 1;
-	SelectObject(dc, bitmap);
-	const RECT all = { 0, 0, width, height };
-	const HBRUSH scope = CreateSolidBrush(RGB(0, 0, 128));
-	FillRect(dc, &all, scope);
-
-	DrawList(dc, 10, 10, Sample(40, 4));
-	DrawList(dc, 170, 10, Sample(8, 1));
-	DrawList(dc, 170, 230, Sample(8, 4));
-	DrawList(dc, 10, 300, Sample(6, 4));
-	DrawList(dc, 330, 230, Sample(24, 2));
-
-	ListContent several = Sample(12, 4);
-	several.ranges = { "7201-7207", "7301-7310", "first 512" };
-	DrawList(dc, 330, 10, several);
-
-	ListContent collapsed = Sample(40, 4);
+	const std::string folder = argc > 1 ? std::string(argv[1]) + "\\" : "";
+	const std::string range = "0401-0450";
+	const std::vector<int> used = { 402, 405, 406, 421 };
+	const std::vector<int> both = { 7201, 7203, 7301 };
+	ListContent collapsed = Sample(range, used, 4);
 	collapsed.collapsed = true;
-	DrawList(dc, 490, 10, collapsed);
 
+	Canvas states(860, 500);
+	DrawList(states.dc, 10, 10, Sample(range, used, 4));
+	DrawList(states.dc, 170, 10, Sample(range, used, 1, 8));
+	DrawList(states.dc, 170, 230, Sample(range, used, 4, 8));
+	DrawList(states.dc, 10, 300, Sample(range, used, 4, 6));
+	DrawList(states.dc, 330, 10, Sample("7201-7207,7301-7777", both, 4, 12));
+	DrawList(states.dc, 330, 230, Sample(range, used, 2, 24));
+	DrawList(states.dc, 490, 10, collapsed);
 	ListContent waiting;
 	waiting.note = "Waiting for the position";
-	DrawList(dc, 650, 10, waiting);
+	DrawList(states.dc, 650, 10, waiting);
 	waiting.note = "EGTE_APP has no squawk range in C:\\Users\\someone\\AppData\\Roaming\\EuroScope\\UK\\Data\\Sector\\UK.ese";
-	DrawList(dc, 650, 100, waiting);
-	ListContent none = Sample(0, 4);
-	none.free = "0 free";
-	none.note = "None free";
-	DrawList(dc, 650, 230, none);
-	GdiFlush();
+	DrawList(states.dc, 650, 100, waiting);
+	DrawList(states.dc, 650, 250, Sample("0402-0402", used, 4, 0, UsedStyle::Hide));
 
-	BITMAPFILEHEADER file = {};
-	file.bfType = 0x4D42;
-	file.bfOffBits = sizeof(file) + sizeof(info.bmiHeader);
-	file.bfSize = file.bfOffBits + width * height * 4;
-	FILE* out = std::fopen(argc > 1 ? argv[1] : "list.bmp", "wb");
-	if (out == NULL)
-		return 1;
-	std::fwrite(&file, sizeof(file), 1, out);
-	std::fwrite(&info.bmiHeader, sizeof(info.bmiHeader), 1, out);
-	std::fwrite(bits, 4, width * height, out);
-	std::fclose(out);
-	return 0;
+	Canvas list(165, 245);
+	DrawList(list.dc, 12, 12, Sample(range, used, 4));
+
+	Canvas layouts(622, 171);
+	DrawList(layouts.dc, 12, 12, Sample("7201-7207,7301-7310", both, 4));
+	DrawList(layouts.dc, 165, 12, Sample(range, used, 4, 8, UsedStyle::Hide));
+	DrawList(layouts.dc, 318, 12, Sample(range, used, 2, 10));
+	DrawList(layouts.dc, 471, 12, collapsed);
+
+	const bool saved = states.Save(folder + "states.bmp") && list.Save(folder + "list.bmp")
+		&& layouts.Save(folder + "layouts.bmp");
+	return saved ? 0 : 1;
 }
