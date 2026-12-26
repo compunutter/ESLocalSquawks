@@ -154,7 +154,7 @@ CLocalSquawksPlugin::CLocalSquawksPlugin()
 	: EuroScopePlugIn::CPlugIn(
 		EuroScopePlugIn::COMPATIBILITY_CODE,
 		"ESLocalSquawks",
-		"1.1.0",
+		"1.2.0",
 		"George Complin",
 		"Copyright (C) 2026 George Complin")
 	, m_Visible(true)
