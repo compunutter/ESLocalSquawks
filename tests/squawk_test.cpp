@@ -231,6 +231,28 @@ int main()
 	Expect(firstStruck[1].used, "the used code inside the window stays");
 
 	ExpectEq("free count", CountFree(range, used), static_cast<int>(range.size()) - 2);
+	ExpectEq("without spans it is one range", struck.back().span, 0);
+
+	std::vector<CodeSpan> yeovilton;
+	Expect(ParseRangeList("7402-7436,4320-4327,4370-4377", yeovilton), "three ranges");
+	bool threeTruncated = false;
+	const std::vector<int> three = ExpandSpans(yeovilton, 512, threeTruncated);
+	const std::vector<CodeRow> split = BuildRows(three, std::vector<int>(), UsedStyle::Strike, 0, yeovilton);
+	ExpectEq("three ranges of codes", static_cast<int>(split.size()), 45);
+	Expect(split[28].code == 7436 && split[28].span == 0, "7436 ends the first range");
+	Expect(split[29].code == 4320 && split[29].span == 1, "4320 starts the second range");
+	Expect(split[36].code == 4327 && split[36].span == 1, "4327 ends the second range");
+	Expect(split[37].code == 4370 && split[37].span == 2, "4370 starts the third range");
+
+	const std::vector<int> second = ExpandSpans({ yeovilton[1] }, 512, threeTruncated);
+	const std::vector<CodeRow> gap = BuildRows(three, second, UsedStyle::Hide, 0, yeovilton);
+	Expect(gap[28].span == 0 && gap[29].code == 4370 && gap[29].span == 2, "a range with no free code is skipped");
+
+	std::vector<CodeSpan> overlap;
+	Expect(ParseRangeList("7201-7203,7202-7204", overlap), "overlapping ranges");
+	const std::vector<CodeRow> twice = BuildRows(
+		ExpandSpans(overlap, 512, threeTruncated), std::vector<int>(), UsedStyle::Strike, 0, overlap);
+	Expect(twice[2].span == 0 && twice[3].code == 7202 && twice[3].span == 1, "overlapping ranges stay apart");
 
 	const char* profile =
 		"LastSession\tcallsign\tEGLL_N_APP\n"

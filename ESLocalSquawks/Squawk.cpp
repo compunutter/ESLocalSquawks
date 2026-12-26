@@ -567,21 +567,34 @@ std::vector<CodeRow> BuildRows(
 	const std::vector<int>& range,
 	const std::vector<int>& used,
 	UsedStyle style,
-	int limit)
+	int limit,
+	const std::vector<CodeSpan>& spans)
 {
 	std::vector<int> sorted = used;
 	std::sort(sorted.begin(), sorted.end());
 	sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
 
 	std::vector<CodeRow> rows;
+	std::size_t span = 0;
+	int spanFirst = 0;	// where the current span starts in range
 	for (std::size_t i = 0; i < range.size(); ++i)
 	{
+		// Counted rather than looked up by code, because spans may overlap.
+		while (span + 1 < spans.size())
+		{
+			const int length = OctalValue(spans[span].end) - OctalValue(spans[span].start) + 1;
+			if (static_cast<int>(i) < spanFirst + length)
+				break;
+			spanFirst += length;
+			++span;
+		}
 		const bool worn = ContainsUsed(sorted, range[i]);
 		if (worn && style == UsedStyle::Hide)
 			continue;
 		CodeRow row;
 		row.code = range[i];
 		row.used = worn;
+		row.span = static_cast<int>(span);
 		rows.push_back(row);
 		if (limit > 0 && static_cast<int>(rows.size()) >= limit)
 			break;

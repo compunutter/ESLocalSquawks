@@ -486,7 +486,7 @@ void CLocalSquawksPlugin::ApplyManualRange(bool announce)
 
 void CLocalSquawksPlugin::RebuildRows()
 {
-	m_Rows = ESLocalSquawks::BuildRows(m_Range, m_Used, m_UsedMode, m_Limit);
+	m_Rows = ESLocalSquawks::BuildRows(m_Range, m_Used, m_UsedMode, m_Limit, m_Spans);
 	m_RangeLines.clear();
 	m_FreeText.clear();
 	if (m_Spans.empty())
