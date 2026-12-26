@@ -26,7 +26,7 @@ ListContent Sample(const std::string& ranges, const std::vector<int>& used, int 
 	if (truncated)
 		content.ranges.push_back("first 512");
 	content.free = std::to_string(CountFree(range, used)) + " free";
-	content.rows = BuildRows(range, used, style, limit);
+	content.rows = BuildRows(range, used, style, limit, spans);
 	content.columns = columns;
 	if (content.rows.empty())
 		content.note = "None free";
@@ -98,7 +98,7 @@ int main(int argc, char** argv)
 	ListContent collapsed = Sample(range, used, 4);
 	collapsed.collapsed = true;
 
-	Canvas states(860, 500);
+	Canvas states(860, 530);
 	DrawList(states.dc, 10, 10, Sample(range, used, 4));
 	DrawList(states.dc, 170, 10, Sample(range, used, 1, 8));
 	DrawList(states.dc, 170, 230, Sample(range, used, 4, 8));
@@ -113,10 +113,14 @@ int main(int argc, char** argv)
 	DrawList(states.dc, 650, 100, waiting);
 	DrawList(states.dc, 650, 250, Sample("0402-0402", used, 4, 0, UsedStyle::Hide));
 
+	const std::string three = "7402-7436,4320-4327,4370-4377";
+	DrawList(states.dc, 490, 60, Sample(three, { 7403, 4321 }, 4));
+	DrawList(states.dc, 650, 340, Sample("7201-7203,7301-7303", both, 1));
+
 	Canvas list(165, 245);
 	DrawList(list.dc, 12, 12, Sample(range, used, 4));
 
-	Canvas layouts(622, 171);
+	Canvas layouts(622, 182);
 	DrawList(layouts.dc, 12, 12, Sample("7201-7207,7301-7310", both, 4));
 	DrawList(layouts.dc, 165, 12, Sample(range, used, 4, 8, UsedStyle::Hide));
 	DrawList(layouts.dc, 318, 12, Sample(range, used, 2, 10));

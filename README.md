@@ -27,6 +27,8 @@ EuroScope's own lists can only hold flight plans. A tag item is 15 characters an
 
 Under the title, each range is its own line, with how many codes are still free beside the first. A `*` on the last range means it was typed. `first 512` is shown when the range was longer than the plugin will expand. The position name is in the `.lsq` reply.
 
+With more than one range, the codes of each range start on a new row, with a line between the ranges. "First 8" still counts across all of them.
+
 The codes underneath are not clickable and do not take aircraft selects.
 
 A code is in use when any radar target, correlated or not, is wearing it. The assigned flight-plan squawk is ignored. Squawks are octal: 7207 is followed by 7210, not 7208.

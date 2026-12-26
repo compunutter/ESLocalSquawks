@@ -78,6 +78,7 @@ struct CodeRow
 {
 	int code;
 	bool used;
+	int span;	// which range the code came from, counted from 0
 };
 
 struct ProfileEntry
@@ -114,12 +115,14 @@ const PositionLine* BestPosition(
 	const ControllerIdentity& who);
 
 // limit 0 keeps every code. Otherwise the first `limit` rows after the
-// hide filter. Strike mode keeps used codes and flags them.
+// hide filter. Strike mode keeps used codes and flags them. range is
+// what ExpandSpans made of spans. Without spans it is all one range.
 std::vector<CodeRow> BuildRows(
 	const std::vector<int>& range,
 	const std::vector<int>& used,
 	UsedStyle style,
-	int limit);
+	int limit,
+	const std::vector<CodeSpan>& spans = std::vector<CodeSpan>());
 
 int CountFree(const std::vector<int>& range, const std::vector<int>& used);
 

@@ -17,6 +17,7 @@ const int kButton = 22;
 const int kMargin = 9;
 const int kPad = 4;			// above and below each block of text
 const int kColumnGap = 9;
+const int kDivider = 2 * kPad + 1;	// between the codes of two ranges, with the line in the middle
 
 HFONT MakeFont(int weight, bool strike)
 {
@@ -96,6 +97,32 @@ ListParts DrawList(HDC dc, int x, int y, const ListContent& content)
 	const int width = inner + 2 * kEdge;
 	const int textWidth = width - 2 * kMargin;
 
+	// Each range starts on a new row, below a line.
+	struct Place
+	{
+		int column;
+		int top;
+	};
+	std::vector<Place> places;
+	std::vector<int> dividers;
+	int column = 0;
+	int rowTop = 0;
+	for (std::size_t i = 0; i < content.rows.size(); ++i)
+	{
+		const bool divide = i > 0 && content.rows[i].span != content.rows[i - 1].span;
+		if (divide || column == columns)
+		{
+			column = 0;
+			rowTop += rowHeight;
+		}
+		if (divide)
+		{
+			dividers.push_back(rowTop + kPad);
+			rowTop += kDivider;
+		}
+		places.push_back({ column++, rowTop });
+	}
+
 	int bodyHeight = 0;
 	if (content.rows.empty())
 	{
@@ -105,7 +132,7 @@ ListParts DrawList(HDC dc, int x, int y, const ListContent& content)
 		bodyHeight = needed.bottom + 2 * kPad;
 	}
 	else
-		bodyHeight = (static_cast<int>(content.rows.size()) + columns - 1) / columns * rowHeight + 2 * kPad;
+		bodyHeight = rowTop + rowHeight + 2 * kPad;
 	const int summaryHeight = content.ranges.empty() ? 0
 		: static_cast<int>(content.ranges.size()) * lineHeight + 2 * kPad;
 
@@ -160,15 +187,19 @@ ListParts DrawList(HDC dc, int x, int y, const ListContent& content)
 			const RECT box = { x + kMargin, top, right - kMargin, page.bottom };
 			Write(dc, content.note, box, kThemeDim, DT_WORDBREAK | DT_EDITCONTROL);
 		}
+		for (const int divider : dividers)
+		{
+			const RECT rule = { x + kMargin, top + divider, right - kMargin, top + divider + 1 };
+			FillBox(dc, rule, kThemeFrame);
+		}
 		// The first column lines up with the ranges and the last one with the free count.
 		const int step = columns > 1 ? (textWidth - code.cx) / (columns - 1) : 0;
 		for (std::size_t i = 0; i < content.rows.size(); ++i)
 		{
 			const CodeRow& row = content.rows[i];
-			const int index = static_cast<int>(i);
-			const int left = x + kMargin + index % columns * step;
-			const int rowTop = top + index / columns * rowHeight;
-			const RECT box = { left, rowTop, left + code.cx, rowTop + rowHeight };
+			const int left = x + kMargin + places[i].column * step;
+			const int codeTop = top + places[i].top;
+			const RECT box = { left, codeTop, left + code.cx, codeTop + rowHeight };
 			SelectObject(dc, row.used ? strike : font);
 			Write(dc, FormatCode(row.code), box, row.used ? kThemeOff : kThemeText, DT_SINGLELINE | DT_NOCLIP);
 		}
