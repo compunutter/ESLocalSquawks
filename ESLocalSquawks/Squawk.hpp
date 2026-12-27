@@ -1,6 +1,8 @@
 #pragma once
 
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Pure squawk-range logic. No EuroScope or Win32 types, so it can be tested
@@ -36,6 +38,10 @@ struct CodeSpan
 		return !(*this == other);
 	}
 };
+
+// The names given to ranges, by their first and last code. They are kept apart from the ranges
+// so that those of the ESE can have one too.
+typedef std::map<std::pair<int, int>, std::string> RangeNames;
 
 struct PositionLine
 {
@@ -126,6 +132,10 @@ std::vector<CodeRow> BuildRows(
 
 int CountFree(const std::vector<int>& range, const std::vector<int>& used);
 
+// The codes of the span that can be given to an aircraft, in order: not taken, and not one
+// of the emergency codes 7500, 7600 and 7700. Not limited like the list is.
+std::vector<int> AssignableCodes(const CodeSpan& span, const std::vector<int>& taken);
+
 std::vector<ProfileEntry> ParseProfile(const std::string& text);
 std::string ProfileValue(
 	const std::vector<ProfileEntry>& entries,
@@ -148,6 +158,17 @@ std::string EseSibling(const std::string& sectorPath);
 std::string FormatCode(int code);
 std::string FormatSpan(const CodeSpan& span);
 std::string FormatSpanList(const std::vector<CodeSpan>& spans);
+
+// Empty when the range has no name.
+std::string NameOf(const RangeNames& names, const CodeSpan& span);
+
+// "Radar 7402-7436", or only the codes.
+std::string FormatNamedSpan(const CodeSpan& span, const RangeNames& names);
+
+// "7402-7436=Radar,4320-4327=Tower". The settings file of EuroScope takes no colon and only
+// printable characters, so in a name those and the separators are written as %3A.
+std::string FormatRangeNames(const RangeNames& names);
+RangeNames ParseRangeNames(const std::string& text);
 
 // First two squawk codes in the text, as one range. Digits are kept and
 // every other character is a separator, so "5530 5535", "5530-5535" and a

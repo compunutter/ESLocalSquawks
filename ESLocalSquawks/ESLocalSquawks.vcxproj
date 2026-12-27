@@ -72,7 +72,7 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <ModuleDefinitionFile>ESLocalSquawks.def</ModuleDefinitionFile>
       <AdditionalLibraryDirectories>$(ProjectDir)sdk;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>EuroScopePlugInDll.lib;advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>EuroScopePlugInDll.lib;advapi32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -94,7 +94,7 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <ModuleDefinitionFile>ESLocalSquawks.def</ModuleDefinitionFile>
       <AdditionalLibraryDirectories>$(ProjectDir)sdk;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>EuroScopePlugInDll.lib;advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>EuroScopePlugInDll.lib;advapi32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -103,6 +103,7 @@
     <ClCompile Include="ListView.cpp" />
     <ClCompile Include="Plugin.cpp" />
     <ClCompile Include="RadarScreen.cpp" />
+    <ClCompile Include="RangeDialog.cpp" />
     <ClCompile Include="Squawk.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -110,6 +111,8 @@
     <ClInclude Include="ListView.hpp" />
     <ClInclude Include="Plugin.hpp" />
     <ClInclude Include="RadarScreen.hpp" />
+    <ClInclude Include="RangeDialog.hpp" />
+    <ClInclude Include="resource.h" />
     <ClInclude Include="Squawk.hpp" />
     <ClInclude Include="Theme.hpp" />
     <ClInclude Include="sdk\EuroScopePlugIn.h" />

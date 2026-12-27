@@ -46,13 +46,20 @@ public:
 	void CollectTraffic();
 	void EnsureLoaded();
 	void OpenOptions(RECT area);
-	void HandleFunction(int functionId);
+	void HandleFunction(int functionId, RECT area = RECT());
 	void HideList();
 	void ToggleCollapsed();
 	void UnregisterScreen(CLocalSquawksScreen* screen);
 	void LoadPreferences();
 
 private:
+	bool ReadPosition(std::vector<ESLocalSquawks::CodeSpan>& spans, std::string& name) const;
+	void OpenSettingsSoon();
+	void OpenSettings();
+	static void CALLBACK SettingsTimer(HWND window, UINT message, UINT_PTR timer, DWORD time);
+	std::vector<int> TakenCodes();
+	void OpenAssignMenu(RECT area);
+	void Assign(std::size_t index);
 	void Publish();
 	void Tell(const char* message);
 	void SavePreferences();
@@ -79,6 +86,7 @@ private:
 	int m_ManualStart;
 	int m_ManualEnd;
 	std::vector<ESLocalSquawks::CodeSpan> m_ManualSpans;
+	ESLocalSquawks::RangeNames m_Names;
 	std::string m_EseOverride;
 
 	std::string m_Callsign;
@@ -105,6 +113,14 @@ private:
 	std::string m_FreeText;
 	std::string m_Note;
 	std::string m_Failure;
+
+	// What the open assign menu is about. By the time a range is chosen, another aircraft may be
+	// selected or the position may have changed.
+	std::string m_AssignCallsign;
+	std::vector<ESLocalSquawks::CodeSpan> m_AssignSpans;
+
+	UINT_PTR m_SettingsTimer;
+	bool m_SettingsOpen;
 
 	int m_LastFunction;
 	unsigned long m_LastFunctionTick;

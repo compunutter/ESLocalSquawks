@@ -182,9 +182,8 @@ void CLocalSquawksScreen::OnFunctionCall(int FunctionId, const char* sItemString
 {
 	(void)sItemString;
 	(void)Pt;
-	(void)Area;
 	if (m_Plugin != NULL)
-		m_Plugin->HandleFunction(FunctionId);
+		m_Plugin->HandleFunction(FunctionId, Area);
 }
 
 void CLocalSquawksScreen::OnRefresh(HDC hDC, int Phase)

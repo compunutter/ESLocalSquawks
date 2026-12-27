@@ -254,6 +254,28 @@ int main()
 		ExpandSpans(overlap, 512, threeTruncated), std::vector<int>(), UsedStyle::Strike, 0, overlap);
 	Expect(twice[2].span == 0 && twice[3].code == 7202 && twice[3].span == 1, "overlapping ranges stay apart");
 
+	CodeSpan named;
+	named.start = 7476;
+	named.end = 7503;
+	const std::vector<int> assignable = AssignableCodes(named, { 7501, 7476 });
+	Expect(assignable == std::vector<int>({ 7477, 7502, 7503 }), "assignable codes skip taken and emergency ones");
+	named.end = 7476;
+	Expect(AssignableCodes(named, { 7476 }).empty(), "a full range has nothing to assign");
+
+	RangeNames names;
+	names[std::make_pair(7402, 7436)] = "Radar: A,B=100%";
+	names[std::make_pair(12, 17)] = "Caf\xE9";
+	const std::string stored = FormatRangeNames(names);
+	ExpectEq("stored names", stored, std::string("0012-0017=Caf%E9,7402-7436=Radar%3A A%2CB%3D100%25"));
+	Expect(ParseRangeNames(stored) == names, "names survive the settings file");
+	Expect(ParseRangeNames("").empty(), "no names");
+	Expect(ParseRangeNames("junk,7401=x,7402-7436=").empty(), "damaged names are dropped");
+	named.start = 7402;
+	named.end = 7436;
+	names[std::make_pair(7402, 7436)] = "Radar";
+	ExpectEq("named span", FormatNamedSpan(named, names), std::string("Radar 7402-7436"));
+	ExpectEq("span without a name", FormatNamedSpan(named, RangeNames()), std::string("7402-7436"));
+
 	const char* profile =
 		"LastSession\tcallsign\tEGLL_N_APP\n"
 		"Settings\tSettingsfile\t\\..\\Data\\Settings\\General.txt\n"

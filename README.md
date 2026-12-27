@@ -6,7 +6,7 @@ EuroScope list of the local squawk range for the position you are logged in as. 
 
 ## Install
 
-EuroScope is 32-bit. A built DLL is attached to the [v1.2.0 release](https://github.com/compunutter/ESLocalSquawks/releases/tag/v1.2.0). To build it yourself, use **Release | Win32** and load `bin\Win32\Release\ESLocalSquawks.dll`.
+EuroScope is 32-bit. A built DLL is attached to the [v1.3.0 release](https://github.com/compunutter/ESLocalSquawks/releases/tag/v1.3.0). To build it yourself, use **Release | Win32** and load `bin\Win32\Release\ESLocalSquawks.dll`.
 
 1. Other SET → Plug-ins → Load, and select `ESLocalSquawks.dll`.
 2. Select **ESLocalSquawks** and move **Standard ES radar screen** (and any other scope you use) from *Forbidden to draw on types* to *Allowed to draw on types*.
@@ -25,11 +25,11 @@ EuroScope's own lists can only hold flight plans. A tag item is 15 characters an
 | Cross button | Hide the list. `.lsq on` brings it back |
 | Drag the title or the ranges | Move the list |
 
-Under the title, each range is its own line, with how many codes are still free beside the first. A `*` on the last range means it was typed. `first 512` is shown when the range was longer than the plugin will expand. The position name is in the `.lsq` reply.
+Under the title, each range is its own line, after its name if it has one, with how many codes are still free beside the first. A `*` on the last range means it was typed. `first 512` is shown when the range was longer than the plugin will expand. The position name is in the `.lsq` reply.
 
 With more than one range, the codes of each range start on a new row, with a line between the ranges. "First 8" still counts across all of them.
 
-The codes underneath are not clickable and do not take aircraft selects.
+The codes underneath are not clickable and do not take aircraft selects. To give one to an aircraft, see [Assigning a code](#assigning-a-code).
 
 A code is in use when any radar target, correlated or not, is wearing it. The assigned flight-plan squawk is ignored. Squawks are octal: 7207 is followed by 7210, not 7208.
 
@@ -43,6 +43,28 @@ A code is in use when any radar target, correlated or not, is wearing it. The as
 
 From left to right: two ranges, the first 8 with used codes hidden, the first 10 in two columns, and collapsed.
 
+## Editing the ranges
+
+**Edit ranges...** in the options, or `.lsq settings`, opens the settings.
+
+![The settings dialog with three named ranges](docs/settings.png)
+
+- **Follow the position** uses the ranges of the sector file. Their codes are fixed, but you can name them.
+- **Use my own ranges** replaces them with yours. The first time, they start as a copy of those of the position. Leave *To* empty for a single code.
+
+A name belongs to the first and last code of its range, so it is there again whenever that range is. Your own ranges are kept while you follow the position.
+
+## Assigning a code
+
+The plugin adds the function **Assign squawk from local range** to EuroScope. To have it on the squawk in a EuroScope list, such as the departure list:
+
+1. Open the settings of the list, and select the column with the assigned squawk.
+2. Set its left or right button action to **ESLocalSquawks / Assign squawk from local range**.
+
+Clicking the squawk of an aircraft then shows the local ranges, with how many codes each has left. Choose one, and the aircraft is assigned the first free code of it. The function works on a tag item too.
+
+A code is free here when no radar target is wearing it and no flight plan has it assigned, so two departures do not get the same one. The count can be lower than in the plugin's own list, which only looks at the radar. 7500, 7600 and 7700 are never given out. EuroScope refuses the code when another controller is tracking the aircraft, and the plugin says so in its chat tab.
+
 ## Where the range comes from
 
 EuroScope fills General Settings → Squawk interval from the logged-in position in the ESE `[POSITIONS]` line (the A-code start and end). Changing position loads that range again and wipes a number you only typed into the dialog. The plugin SDK cannot read the dialog, and the UK pack general settings do not store the interval either, so the plugin reads the same ESE fields.
@@ -53,7 +75,7 @@ It finds the ESE from `ControllerMyself().GetSectorFileName()` when that path ex
 
 Match is the login against the position name, or `prefix` / `middle` / `suffix`, with the position id and primary frequency used to break ties. A frequency on its own is not enough. An empty range (`::` in the ESE) is reported as no range.
 
-If you have typed a different interval into the dialog and it was not saved anywhere, set it with `.lsq range`. Several ranges are a comma list, `.lsq range 7201-7207,7301-7310`, or paired codes without a comma, `.lsq range 7201 7207 7301 7310`. One code is `7201-7201`. The combined list still stops at 512 codes. `.lsq auto` follows the position again.
+If you have typed a different interval into the dialog and it was not saved anywhere, set it in the settings dialog or with `.lsq range`. Several ranges are a comma list, `.lsq range 7201-7207,7301-7310`, or paired codes without a comma, `.lsq range 7201 7207 7301 7310`. One code is `7201-7201`. The combined list still stops at 512 codes. `.lsq auto` follows the position again.
 
 ## Commands
 
@@ -70,6 +92,7 @@ Commands work with or without the leading dot. Replies go to the `ESLocalSquawks
 | `.lsq col 1` `2` `4` | One, two or four columns |
 | `.lsq range 7201 7277` | Use this range instead of the position. Also `7201-7277`. Several ranges: `7201-7207,7301-7310` or `7201 7207 7301 7310` |
 | `.lsq auto` | Follow the connected position again |
+| `.lsq settings` | Edit and name the ranges |
 | `.lsq reload` | Re-read the ESE now |
 | `.lsq file <path>` | Use this ESE, or the `.ese` beside a sector file. The path keeps its case and may contain spaces |
 
@@ -81,4 +104,4 @@ The EuroScope plugin header and import library are already in [ESLocalSquawks/sd
 
 Open [ESLocalSquawks.sln](ESLocalSquawks.sln), choose **Release** and **Win32**, and build. Do not build x64: EuroScope will not load it.
 
-The squawk-range logic has no Windows calls. `tests/squawk_test.cpp` compiles with `g++ -std=c++17`. `tests/render_list.cpp` draws the list into bitmaps without EuroScope, including the pictures here.
+The squawk-range logic has no Windows calls. `tests/squawk_test.cpp` compiles with `g++ -std=c++17`. `tests/render_list.cpp` draws the list into bitmaps without EuroScope, including the pictures here. `tests/plugin_test.cpp` runs the plugin and its settings dialog against a stand-in for EuroScope. The commands to build them are at the top of each file.

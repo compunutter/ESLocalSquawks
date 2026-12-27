@@ -1,8 +1,36 @@
+#include <windows.h>
+#include <commctrl.h>
 #include <winver.h>
 
+#include "resource.h"
+
+IDD_RANGES DIALOGEX 0, 0, 268, 218
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Local squawk ranges"
+FONT 8, "MS Shell Dlg", 400, 0, 1
+BEGIN
+    AUTORADIOBUTTON "Follow the &position", IDC_FOLLOW, 7, 7, 254, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "Use my &own ranges", IDC_OWN, 7, 20, 254, 10
+    CONTROL         "", IDC_RANGES, WC_LISTVIEW, LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_BORDER | WS_GROUP | WS_TABSTOP, 7, 36, 196, 92
+    PUSHBUTTON      "&Add", IDC_ADD, 209, 36, 52, 14, WS_GROUP
+    PUSHBUTTON      "&Remove", IDC_REMOVE, 209, 54, 52, 14
+    PUSHBUTTON      "Move &up", IDC_UP, 209, 72, 52, 14
+    PUSHBUTTON      "Move &down", IDC_DOWN, 209, 90, 52, 14
+    LTEXT           "&Name", IDC_STATIC, 7, 136, 112, 8
+    EDITTEXT        IDC_NAME, 7, 146, 112, 13, ES_AUTOHSCROLL
+    LTEXT           "&From", IDC_STATIC, 125, 136, 36, 8
+    EDITTEXT        IDC_FROM, 125, 146, 36, 13, ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "&To", IDC_STATIC, 167, 136, 36, 8
+    EDITTEXT        IDC_TO, 167, 146, 36, 13, ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "", IDC_MESSAGE, 7, 166, 254, 18, SS_NOPREFIX
+    DEFPUSHBUTTON   "Save", IDOK, 153, 197, 52, 14, WS_GROUP
+    PUSHBUTTON      "Cancel", IDCANCEL, 209, 197, 52, 14
+END
+
+
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,2,0,0
- PRODUCTVERSION 1,2,0,0
+ FILEVERSION 1,3,0,0
+ PRODUCTVERSION 1,3,0,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -15,12 +43,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "George Complin"
             VALUE "FileDescription", "ESLocalSquawks EuroScope plugin"
-            VALUE "FileVersion", "1.2.0.0"
+            VALUE "FileVersion", "1.3.0.0"
             VALUE "InternalName", "ESLocalSquawks.dll"
             VALUE "LegalCopyright", "Copyright (C) 2026 George Complin"
             VALUE "OriginalFilename", "ESLocalSquawks.dll"
             VALUE "ProductName", "ESLocalSquawks"
-            VALUE "ProductVersion", "1.2.0.0"
+            VALUE "ProductVersion", "1.3.0.0"
         END
     END
     BLOCK "VarFileInfo"

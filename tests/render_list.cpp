@@ -14,13 +14,13 @@ namespace
 
 // What the plugin shows for these ranges when these codes are on the radar.
 ListContent Sample(const std::string& ranges, const std::vector<int>& used, int columns, int limit = 0,
-	UsedStyle style = UsedStyle::Strike)
+	UsedStyle style = UsedStyle::Strike, const RangeNames& names = RangeNames())
 {
 	ListContent content;
 	std::vector<CodeSpan> spans;
 	ParseRangeList(ranges, spans);
 	for (const CodeSpan& span : spans)
-		content.ranges.push_back(FormatSpan(span));
+		content.ranges.push_back(FormatNamedSpan(span, names));
 	bool truncated = false;
 	const std::vector<int> range = ExpandSpans(spans, 512, truncated);
 	if (truncated)
@@ -114,7 +114,8 @@ int main(int argc, char** argv)
 	DrawList(states.dc, 650, 250, Sample("0402-0402", used, 4, 0, UsedStyle::Hide));
 
 	const std::string three = "7402-7436,4320-4327,4370-4377";
-	DrawList(states.dc, 490, 60, Sample(three, { 7403, 4321 }, 4));
+	DrawList(states.dc, 490, 60, Sample(three, { 7403, 4321 }, 4, 0, UsedStyle::Strike,
+		{ { { 7402, 7436 }, "Radar" }, { { 4320, 4327 }, "Tower" }, { { 4370, 4377 }, "Zone" } }));
 	DrawList(states.dc, 650, 340, Sample("7201-7203,7301-7303", both, 1));
 
 	Canvas list(165, 245);

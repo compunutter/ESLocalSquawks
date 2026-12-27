@@ -42,7 +42,11 @@ jobs:
           @"
           Local squawk list for EuroScope.
 
-          - New: with more than one range, the codes of each range are separated by a line
+          - New: a settings dialog for the squawk ranges. Menu button → **Edit ranges...**, or ``.lsq settings``
+          - New: ranges can have a name, also those of the ESE. It is shown in the list and in the menus
+          - New: the **Assign squawk from local range** function, for the left or right button of a squawk column in a EuroScope list, or of a tag item. Choose a range, and the aircraft gets its next free code
+          - Typed ranges are kept while the position is followed
+          - With more than one range, the codes of each range are separated by a line
           - Title bar with menu, collapse and hide buttons, matching ESMiniView and ESWebView
           - One or more squawk ranges, from the ESE or ``.lsq range``
           - Four columns by default, so the list is shorter. One or two are still in the options

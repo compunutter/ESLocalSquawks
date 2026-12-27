@@ -1,6 +1,7 @@
 #include "Plugin.hpp"
 #include "RadarScreen.hpp"
 #include "Files.hpp"
+#include "RangeDialog.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -26,6 +27,13 @@ const int kFunctionReload = 30;
 const int kFunctionHideList = 31;
 const int kFunctionAuto = 32;
 const int kFunctionCollapse = 33;
+const int kFunctionSettings = 34;
+const int kFunctionAssign = 40;			// the one that can be put on a list column or a tag item
+const int kFunctionAssignRange = 1000;	// and the ranges of its menu, counted from here
+const int kMostRanges = 1000;
+
+// The timer has no other way to know the plugin.
+CLocalSquawksPlugin* g_SettingsFor = NULL;
 
 std::string Trim(const std::string& text)
 {
@@ -154,7 +162,7 @@ CLocalSquawksPlugin::CLocalSquawksPlugin()
 	: EuroScopePlugIn::CPlugIn(
 		EuroScopePlugIn::COMPATIBILITY_CODE,
 		"ESLocalSquawks",
-		"1.2.0",
+		"1.3.0",
 		"George Complin",
 		"Copyright (C) 2026 George Complin")
 	, m_Visible(true)
@@ -175,14 +183,21 @@ CLocalSquawksPlugin::CLocalSquawksPlugin()
 	, m_RangeStart(-1)
 	, m_RangeEnd(-1)
 	, m_Truncated(false)
+	, m_SettingsTimer(0)
+	, m_SettingsOpen(false)
 	, m_LastFunction(0)
 	, m_LastFunctionTick(0)
 {
 	m_Note = "Waiting for the position";
+	RegisterTagItemFunction("Assign squawk from local range", kFunctionAssign);
 }
 
 CLocalSquawksPlugin::~CLocalSquawksPlugin()
 {
+	if (m_SettingsTimer != 0)
+		KillTimer(NULL, m_SettingsTimer);
+	if (g_SettingsFor == this)
+		g_SettingsFor = NULL;
 	for (std::size_t i = 0; i < m_Screens.size(); ++i)
 		m_Screens[i]->Detach();
 	m_Screens.clear();
@@ -263,6 +278,8 @@ void CLocalSquawksPlugin::LoadPreferences()
 	const std::string end = endPtr != NULL ? endPtr : "";
 	const char* rangesPtr = GetDataFromSettings("Ranges");
 	const std::string ranges = rangesPtr != NULL ? rangesPtr : "";
+	const char* namesPtr = GetDataFromSettings("RangeNames");
+	const std::string names = namesPtr != NULL ? namesPtr : "";
 	const char* esePtr = GetDataFromSettings("EseFile");
 	const std::string ese = esePtr != NULL ? esePtr : "";
 
@@ -289,17 +306,20 @@ void CLocalSquawksPlugin::LoadPreferences()
 	if (!ese.empty())
 		m_EseOverride = DecodePath(ese);
 
-	if (manual == "1")
+	m_Names = ESLocalSquawks::ParseRangeNames(names);
+
+	// The typed ranges are kept while the position is followed, to go back to.
+	if (manual == "1" || !ranges.empty())
 	{
 		std::vector<ESLocalSquawks::CodeSpan> spans;
 		if (!ranges.empty() && ESLocalSquawks::ParseRangeList(ranges, spans))
 		{
-			m_Manual = true;
+			m_Manual = manual == "1";
 			m_ManualSpans = spans;
 			m_ManualStart = spans.front().start;
 			m_ManualEnd = spans.front().end;
 		}
-		else
+		else if (manual == "1")
 		{
 			const int rangeStart = StoredInt(start.c_str(), -1);
 			const int rangeEnd = StoredInt(end.c_str(), -1);
@@ -333,7 +353,8 @@ void CLocalSquawksPlugin::SavePreferences()
 	SaveDataToSettings(
 		"Ranges",
 		"Manual squawk ranges",
-		m_Manual ? ESLocalSquawks::FormatSpanList(m_ManualSpans).c_str() : "");
+		ESLocalSquawks::FormatSpanList(m_ManualSpans).c_str());
+	SaveDataToSettings("RangeNames", "Names of the squawk ranges", ESLocalSquawks::FormatRangeNames(m_Names).c_str());
 	SaveDataToSettings(
 		"RangeStart",
 		"Manual squawk range start",
@@ -496,7 +517,7 @@ void CLocalSquawksPlugin::RebuildRows()
 	}
 
 	for (std::size_t i = 0; i < m_Spans.size(); ++i)
-		m_RangeLines.push_back(ESLocalSquawks::FormatSpan(m_Spans[i]));
+		m_RangeLines.push_back(ESLocalSquawks::FormatNamedSpan(m_Spans[i], m_Names));
 	if (m_Manual)
 		m_RangeLines.back() += "*";
 	if (m_Truncated)
@@ -696,7 +717,8 @@ std::string CLocalSquawksPlugin::StatusLine() const
 	line << (m_Visible ? "List ON" : "List OFF");
 	if (!m_Spans.empty())
 	{
-		line << "  " << ESLocalSquawks::FormatSpanList(m_Spans);
+		for (std::size_t i = 0; i < m_Spans.size(); ++i)
+			line << (i == 0 ? "  " : ", ") << ESLocalSquawks::FormatNamedSpan(m_Spans[i], m_Names);
 		if (!m_PositionName.empty())
 			line << "  " << m_PositionName;
 		if (m_Manual)
@@ -731,9 +753,172 @@ void CLocalSquawksPlugin::OpenOptions(RECT area)
 	AddPopupListElement("Two columns", "", kFunctionTwoColumns, false, m_Columns == 2 ? on : off, false, false);
 	AddPopupListElement("Four columns", "", kFunctionFourColumns, false, m_Columns == 4 ? on : off, false, false);
 	AddPopupListElement("Use position range", "", kFunctionAuto, false, m_Manual ? off : on, false, false);
+	AddPopupListElement("Edit ranges...", "", kFunctionSettings, false, EuroScopePlugIn::POPUP_ELEMENT_NO_CHECKBOX, false, false);
 	AddPopupListElement("Reload", "", kFunctionReload, false, EuroScopePlugIn::POPUP_ELEMENT_NO_CHECKBOX, false, false);
 	AddPopupListElement(m_Collapsed ? "Expand" : "Collapse", "", kFunctionCollapse, false, EuroScopePlugIn::POPUP_ELEMENT_NO_CHECKBOX, false, false);
 	AddPopupListElement("Hide list", "", kFunctionHideList, false, EuroScopePlugIn::POPUP_ELEMENT_NO_CHECKBOX, false, true);
+}
+
+// The ranges that the sector file has for the position, also while the typed ones are used.
+// Without any, name is the reason.
+bool CLocalSquawksPlugin::ReadPosition(std::vector<ESLocalSquawks::CodeSpan>& spans, std::string& name) const
+{
+	const std::string ese = LocateEse(name);
+	if (ese.empty())
+		return false;
+	if (m_Callsign.empty())
+	{
+		name = "not connected";
+		return false;
+	}
+	ESLocalSquawks::ControllerIdentity who;
+	who.callsign = m_Callsign;
+	who.positionId = m_PositionId;
+	who.frequency = m_Frequency;
+	who.identified = m_Identified;
+	const std::vector<ESLocalSquawks::PositionLine> positions =
+		ESLocalSquawks::ParseEsePositions(ESLocalSquawks::ReadTextFile(ese, 16 * 1024 * 1024));
+	const ESLocalSquawks::PositionLine* match = ESLocalSquawks::BestPosition(positions, who);
+	name = match == NULL ? "no match for " + m_Callsign : match->name;
+	if (match == NULL || !match->hasRange)
+		return false;
+	spans = match->spans;
+	return true;
+}
+
+// Not from within the call of EuroScope: its popup list is still open then, and the same
+// choice is reported to the screen and to the plugin.
+void CLocalSquawksPlugin::OpenSettingsSoon()
+{
+	if (m_SettingsOpen || m_SettingsTimer != 0)
+		return;
+	g_SettingsFor = this;
+	m_SettingsTimer = SetTimer(NULL, 0, 50, SettingsTimer);
+}
+
+void CALLBACK CLocalSquawksPlugin::SettingsTimer(HWND window, UINT message, UINT_PTR timer, DWORD time)
+{
+	(void)window;
+	(void)message;
+	(void)time;
+	KillTimer(NULL, timer);
+	if (g_SettingsFor == NULL)
+		return;
+	g_SettingsFor->m_SettingsTimer = 0;
+	g_SettingsFor->OpenSettings();
+}
+
+void CLocalSquawksPlugin::OpenSettings()
+{
+	LoadPreferences();
+	RememberIdentity();
+
+	ESLocalSquawks::RangeSettings settings;
+	settings.follow = !m_Manual;
+	settings.ownSpans = m_ManualSpans;
+	settings.names = m_Names;
+	ReadPosition(settings.positionSpans, settings.position);
+
+	const HWND active = GetActiveWindow();
+	m_SettingsOpen = true;
+	const bool saved = ESLocalSquawks::EditRanges(
+		active != NULL ? GetAncestor(active, GA_ROOTOWNER) : NULL, settings);
+	m_SettingsOpen = false;
+	if (!saved)
+		return;
+
+	m_Names = settings.names;
+	m_Manual = !settings.follow;
+	m_ManualSpans = settings.ownSpans;
+	SavePreferences();
+	if (m_Manual)
+	{
+		ApplyManualRange(true);
+		return;
+	}
+	m_HaveSnapshot = false;
+	m_LoadedEse.clear();
+	m_LoadedStamp = 0;
+	LoadRange(true);
+}
+
+// Codes that are worn, and those that are assigned but not worn yet: two departures must not
+// get the same one.
+std::vector<int> CLocalSquawksPlugin::TakenCodes()
+{
+	CollectTraffic();
+	std::vector<int> taken = m_Used;
+	for (EuroScopePlugIn::CFlightPlan plan = FlightPlanSelectFirst();
+		plan.IsValid();
+		plan = FlightPlanSelectNext(plan))
+	{
+		const char* squawk = plan.GetControllerAssignedData().GetSquawk();
+		int code = 0;
+		if (squawk != NULL && ESLocalSquawks::ParseSquawkCode(squawk, code))
+			taken.push_back(code);
+	}
+	return taken;
+}
+
+void CLocalSquawksPlugin::OpenAssignMenu(RECT area)
+{
+	EnsureLoaded();
+	m_AssignCallsign.clear();
+	m_AssignSpans.clear();
+
+	// EuroScope selects the aircraft that was clicked before it calls the function.
+	const EuroScopePlugIn::CFlightPlan plan = FlightPlanSelectASEL();
+	const char* callsign = plan.IsValid() ? plan.GetCallsign() : NULL;
+	if (callsign == NULL || callsign[0] == '\0')
+	{
+		Tell("Select an aircraft with a flight plan first");
+		return;
+	}
+	m_AssignCallsign = callsign;
+	m_AssignSpans = m_Spans;
+	if (m_AssignSpans.size() > static_cast<std::size_t>(kMostRanges))
+		m_AssignSpans.resize(kMostRanges);
+
+	const int plain = EuroScopePlugIn::POPUP_ELEMENT_NO_CHECKBOX;
+	const std::vector<int> taken = TakenCodes();
+	OpenPopupList(area, ("Squawk " + m_AssignCallsign).c_str(), 2);
+	for (std::size_t i = 0; i < m_AssignSpans.size(); ++i)
+	{
+		const std::size_t available = ESLocalSquawks::AssignableCodes(m_AssignSpans[i], taken).size();
+		const std::string name = ESLocalSquawks::FormatNamedSpan(m_AssignSpans[i], m_Names);
+		const std::string count = available == 0 ? "none free" : std::to_string(available) + " free";
+		AddPopupListElement(name.c_str(), count.c_str(), kFunctionAssignRange + static_cast<int>(i), false, plain, available == 0, false);
+	}
+	if (m_AssignSpans.empty())
+		AddPopupListElement("No local range", "", kFunctionAssignRange, false, plain, true, false);
+	AddPopupListElement("Edit ranges...", "", kFunctionSettings, false, plain, false, true);
+}
+
+void CLocalSquawksPlugin::Assign(std::size_t index)
+{
+	if (m_AssignCallsign.empty() || index >= m_AssignSpans.size())
+		return;
+	const std::string callsign = m_AssignCallsign;
+	const ESLocalSquawks::CodeSpan span = m_AssignSpans[index];
+	m_AssignCallsign.clear();
+	m_AssignSpans.clear();
+
+	EuroScopePlugIn::CFlightPlan plan = FlightPlanSelect(callsign.c_str());
+	if (!plan.IsValid())
+	{
+		Tell((callsign + " has no flight plan any more").c_str());
+		return;
+	}
+	// Looked up again, because a code may have gone while the menu was open.
+	const std::vector<int> codes = ESLocalSquawks::AssignableCodes(span, TakenCodes());
+	if (codes.empty())
+	{
+		Tell(("No free code in " + ESLocalSquawks::FormatNamedSpan(span, m_Names)).c_str());
+		return;
+	}
+	const std::string code = ESLocalSquawks::FormatCode(codes.front());
+	if (!plan.GetControllerAssignedData().SetSquawk(code.c_str()))
+		Tell(("EuroScope did not accept squawk " + code + " for " + callsign + ". Is another controller tracking it?").c_str());
 }
 
 void CLocalSquawksPlugin::HideList()
@@ -751,13 +936,19 @@ void CLocalSquawksPlugin::ToggleCollapsed()
 	Publish();
 }
 
-void CLocalSquawksPlugin::HandleFunction(int functionId)
+void CLocalSquawksPlugin::HandleFunction(int functionId, RECT area)
 {
 	const unsigned long now = GetTickCount();
 	if (functionId == m_LastFunction && now - m_LastFunctionTick < 250)
 		return;
 	m_LastFunction = functionId;
 	m_LastFunctionTick = now;
+
+	if (functionId >= kFunctionAssignRange && functionId < kFunctionAssignRange + kMostRanges)
+	{
+		Assign(static_cast<std::size_t>(functionId - kFunctionAssignRange));
+		return;
+	}
 
 	bool structural = false;
 	switch (functionId)
@@ -800,6 +991,12 @@ void CLocalSquawksPlugin::HandleFunction(int functionId)
 		return;
 	case kFunctionHideList:
 		HideList();
+		return;
+	case kFunctionSettings:
+		OpenSettingsSoon();
+		return;
+	case kFunctionAssign:
+		OpenAssignMenu(area);
 		return;
 	case kFunctionCollapse:
 		ToggleCollapsed();
@@ -909,6 +1106,11 @@ bool CLocalSquawksPlugin::TakeCommand(const char* sCommandLine)
 		ApplyManualRange(true);
 		return true;
 	}
+	if (verb == "settings" || verb == "edit")
+	{
+		OpenSettingsSoon();
+		return true;
+	}
 	if (verb == "auto")
 	{
 		HandleFunction(kFunctionAuto);
@@ -938,7 +1140,7 @@ bool CLocalSquawksPlugin::TakeCommand(const char* sCommandLine)
 		return true;
 	}
 
-	Tell("Usage: .lsq on|off|hide|strike|all|4|6|8|10|12|col 1|2|4|range 7201-7207,7301-7310|auto|reload|file <path>");
+	Tell("Usage: .lsq on|off|hide|strike|all|4|6|8|10|12|col 1|2|4|range 7201-7207,7301-7310|auto|settings|reload|file <path>");
 	return true;
 }
 
@@ -981,6 +1183,5 @@ void CLocalSquawksPlugin::OnFunctionCall(int FunctionId, const char* sItemString
 {
 	(void)sItemString;
 	(void)Pt;
-	(void)Area;
-	HandleFunction(FunctionId);
+	HandleFunction(FunctionId, Area);
 }

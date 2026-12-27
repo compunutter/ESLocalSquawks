@@ -616,6 +616,93 @@ int CountFree(const std::vector<int>& range, const std::vector<int>& used)
 	return freeCodes;
 }
 
+std::vector<int> AssignableCodes(const CodeSpan& span, const std::vector<int>& taken)
+{
+	std::vector<int> sorted = taken;
+	sorted.push_back(7500);
+	sorted.push_back(7600);
+	sorted.push_back(7700);
+	std::sort(sorted.begin(), sorted.end());
+
+	bool truncated = false;
+	std::vector<int> codes;
+	for (const int code : ExpandRange(span.start, span.end, 4096, truncated))
+	{
+		if (!ContainsUsed(sorted, code))
+			codes.push_back(code);
+	}
+	return codes;
+}
+
+std::string NameOf(const RangeNames& names, const CodeSpan& span)
+{
+	const RangeNames::const_iterator found = names.find(std::make_pair(span.start, span.end));
+	return found == names.end() ? std::string() : found->second;
+}
+
+std::string FormatNamedSpan(const CodeSpan& span, const RangeNames& names)
+{
+	const std::string name = NameOf(names, span);
+	return name.empty() ? FormatSpan(span) : name + " " + FormatSpan(span);
+}
+
+std::string FormatRangeNames(const RangeNames& names)
+{
+	const char* digits = "0123456789ABCDEF";
+	std::string text;
+	for (const RangeNames::value_type& entry : names)
+	{
+		if (entry.second.empty())
+			continue;
+		if (!text.empty())
+			text += ",";
+		text += FormatCode(entry.first.first) + "-" + FormatCode(entry.first.second) + "=";
+		for (const char character : entry.second)
+		{
+			const unsigned char byte = static_cast<unsigned char>(character);
+			if (byte < 0x20 || byte > 0x7E || std::string(":%,=|").find(character) != std::string::npos)
+			{
+				text += '%';
+				text += digits[byte / 16];
+				text += digits[byte % 16];
+			}
+			else
+				text += character;
+		}
+	}
+	return text;
+}
+
+RangeNames ParseRangeNames(const std::string& text)
+{
+	RangeNames names;
+	for (const std::string& entry : SplitChar(text, ','))
+	{
+		const std::size_t equals = entry.find('=');
+		std::vector<int> codes;
+		CollectCodes(entry.substr(0, equals), codes);
+		if (equals == std::string::npos || codes.size() != 2)
+			continue;
+
+		std::string name;
+		for (std::size_t i = equals + 1; i < entry.size(); ++i)
+		{
+			if (entry[i] == '%' && i + 2 < entry.size()
+				&& std::isxdigit(static_cast<unsigned char>(entry[i + 1]))
+				&& std::isxdigit(static_cast<unsigned char>(entry[i + 2])))
+			{
+				name += static_cast<char>(std::strtol(entry.substr(i + 1, 2).c_str(), NULL, 16));
+				i += 2;
+			}
+			else
+				name += entry[i];
+		}
+		if (!Trim(name).empty())
+			names[std::make_pair(codes[0], codes[1])] = Trim(name);
+	}
+	return names;
+}
+
 std::vector<ProfileEntry> ParseProfile(const std::string& text)
 {
 	std::vector<ProfileEntry> entries;
