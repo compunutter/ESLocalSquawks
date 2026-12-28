@@ -6,7 +6,7 @@ EuroScope list of the local squawk range for the position you are logged in as. 
 
 ## Install
 
-EuroScope is 32-bit. A built DLL is attached to the [v1.3.0 release](https://github.com/compunutter/ESLocalSquawks/releases/tag/v1.3.0). To build it yourself, use **Release | Win32** and load `bin\Win32\Release\ESLocalSquawks.dll`.
+EuroScope is 32-bit. A built DLL is attached to the [latest release](https://github.com/compunutter/ESLocalSquawks/releases/latest). To build it yourself, use **Release | Win32** and load `bin\Win32\Release\ESLocalSquawks.dll`.
 
 1. Other SET → Plug-ins → Load, and select `ESLocalSquawks.dll`.
 2. Select **ESLocalSquawks** and move **Standard ES radar screen** (and any other scope you use) from *Forbidden to draw on types* to *Allowed to draw on types*.
@@ -95,6 +95,14 @@ Commands work with or without the leading dot. Replies go to the `ESLocalSquawks
 | `.lsq settings` | Edit and name the ranges |
 | `.lsq reload` | Re-read the ESE now |
 | `.lsq file <path>` | Use this ESE, or the `.ese` beside a sector file. The path keeps its case and may contain spaces |
+| `.lsq update` | Look for a new version, and open its page in your browser if there is one |
+| `.lsq update off` / `.lsq update on` | Whether to look when EuroScope starts |
+
+## New versions
+
+When EuroScope starts, the plugin asks GitHub in the background which version is the latest, and says so in the `ESLocalSquawks` chat tab if there is a newer one. It downloads and replaces nothing by itself, and sends nothing about you or your EuroScope. If GitHub cannot be reached, it says nothing.
+
+`.lsq update off` stops that. The choice is stored in the EuroScope settings file, like the others.
 
 ## Build
 

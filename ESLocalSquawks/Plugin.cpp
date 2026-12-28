@@ -162,7 +162,7 @@ CLocalSquawksPlugin::CLocalSquawksPlugin()
 	: EuroScopePlugIn::CPlugIn(
 		EuroScopePlugIn::COMPATIBILITY_CODE,
 		"ESLocalSquawks",
-		"1.3.0",
+		ESLocalSquawks::kVersion,
 		"George Complin",
 		"Copyright (C) 2026 George Complin")
 	, m_Visible(true)
@@ -183,6 +183,9 @@ CLocalSquawksPlugin::CLocalSquawksPlugin()
 	, m_RangeStart(-1)
 	, m_RangeEnd(-1)
 	, m_Truncated(false)
+	, m_UpdateAtStart(true)
+	, m_UpdateStarted(false)
+	, m_UpdateAsked(false)
 	, m_SettingsTimer(0)
 	, m_SettingsOpen(false)
 	, m_LastFunction(0)
@@ -280,12 +283,15 @@ void CLocalSquawksPlugin::LoadPreferences()
 	const std::string ranges = rangesPtr != NULL ? rangesPtr : "";
 	const char* namesPtr = GetDataFromSettings("RangeNames");
 	const std::string names = namesPtr != NULL ? namesPtr : "";
+	const char* updatePtr = GetDataFromSettings("UpdateCheck");
+	const std::string update = updatePtr != NULL ? updatePtr : "";
 	const char* esePtr = GetDataFromSettings("EseFile");
 	const std::string ese = esePtr != NULL ? esePtr : "";
 
 	if (visible == "0")
 		m_Visible = false;
 	m_Collapsed = collapsed == "1";
+	m_UpdateAtStart = update != "0";
 	if (used == "hide")
 		m_UsedMode = ESLocalSquawks::UsedStyle::Hide;
 	if (used == "strike")
@@ -363,6 +369,7 @@ void CLocalSquawksPlugin::SavePreferences()
 		"RangeEnd",
 		"Manual squawk range end",
 		m_Manual && !m_ManualSpans.empty() ? std::to_string(m_ManualSpans.front().end).c_str() : "");
+	SaveDataToSettings("UpdateCheck", "Look for a new version of ESLocalSquawks when EuroScope starts", m_UpdateAtStart ? "1" : "0");
 	SaveDataToSettings("EseFile", "ESE file override", EncodePath(m_EseOverride).c_str());
 }
 
@@ -1020,6 +1027,48 @@ void CLocalSquawksPlugin::HandleFunction(int functionId, RECT area)
 	Publish();
 }
 
+void CLocalSquawksPlugin::RunUpdate(const std::string& text)
+{
+	if (text.empty())
+	{
+		m_UpdateAsked = true;
+		m_Update.Start();
+		return;
+	}
+	if (text != "on" && text != "off")
+	{
+		Tell("Usage: .lsq update   or   .lsq update on|off");
+		return;
+	}
+	m_UpdateAtStart = text == "on";
+	SavePreferences();
+	Tell(m_UpdateAtStart
+		? "ESLocalSquawks looks for a new version when EuroScope starts"
+		: "ESLocalSquawks no longer looks for a new version. To do it by hand: .lsq update");
+}
+
+void CLocalSquawksPlugin::TellUpdate()
+{
+	std::string version;
+	if (!m_Update.Finished(version))
+		return;
+	const bool asked = m_UpdateAsked;
+	m_UpdateAsked = false;
+	const std::string mine = ESLocalSquawks::kVersion;
+	if (ESLocalSquawks::UpdateCheck::IsNewer(version, mine))
+	{
+		Tell(("ESLocalSquawks " + version + " is available. You have " + mine
+			+ (asked ? ". Its page opens in your browser: " : ". Type .lsq update to open its page: ")
+			+ ESLocalSquawks::kReleases).c_str());
+		if (asked)
+			ESLocalSquawks::UpdateCheck::OpenPage();
+	}
+	else if (asked && version.empty())
+		Tell("GitHub could not be reached to look for a new version");
+	else if (asked)
+		Tell(("ESLocalSquawks " + mine + " is the latest version").c_str());
+}
+
 bool CLocalSquawksPlugin::TakeCommand(const char* sCommandLine)
 {
 	if (sCommandLine == NULL)
@@ -1111,6 +1160,11 @@ bool CLocalSquawksPlugin::TakeCommand(const char* sCommandLine)
 		OpenSettingsSoon();
 		return true;
 	}
+	if (verb == "update")
+	{
+		RunUpdate(Lower(rest));
+		return true;
+	}
 	if (verb == "auto")
 	{
 		HandleFunction(kFunctionAuto);
@@ -1140,7 +1194,7 @@ bool CLocalSquawksPlugin::TakeCommand(const char* sCommandLine)
 		return true;
 	}
 
-	Tell("Usage: .lsq on|off|hide|strike|all|4|6|8|10|12|col 1|2|4|range 7201-7207,7301-7310|auto|settings|reload|file <path>");
+	Tell("Usage: .lsq on|off|hide|strike|all|4|6|8|10|12|col 1|2|4|range 7201-7207,7301-7310|auto|settings|reload|file <path>|update");
 	return true;
 }
 
@@ -1153,6 +1207,16 @@ void CLocalSquawksPlugin::OnTimer(int Counter)
 {
 	if (Counter % 30 == 1)
 		LoadRange(false);
+
+	// Not in the constructor, where the settings cannot be read yet.
+	if (!m_UpdateStarted)
+	{
+		m_UpdateStarted = true;
+		LoadPreferences();
+		if (m_UpdateAtStart)
+			m_Update.Start();
+	}
+	TellUpdate();
 }
 
 void CLocalSquawksPlugin::OnControllerPositionUpdate(EuroScopePlugIn::CController Controller)

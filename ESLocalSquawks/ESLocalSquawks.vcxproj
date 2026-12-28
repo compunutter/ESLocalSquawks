@@ -105,6 +105,7 @@
     <ClCompile Include="RadarScreen.cpp" />
     <ClCompile Include="RangeDialog.cpp" />
     <ClCompile Include="Squawk.cpp" />
+    <ClCompile Include="Updates.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Files.hpp" />
@@ -115,6 +116,7 @@
     <ClInclude Include="resource.h" />
     <ClInclude Include="Squawk.hpp" />
     <ClInclude Include="Theme.hpp" />
+    <ClInclude Include="Updates.hpp" />
     <ClInclude Include="sdk\EuroScopePlugIn.h" />
   </ItemGroup>
   <ItemGroup>

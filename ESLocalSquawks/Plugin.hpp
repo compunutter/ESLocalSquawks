@@ -8,6 +8,7 @@
 #include <EuroScopePlugIn.h>
 
 #include "Squawk.hpp"
+#include "Updates.hpp"
 
 #include <string>
 #include <vector>
@@ -60,6 +61,8 @@ private:
 	std::vector<int> TakenCodes();
 	void OpenAssignMenu(RECT area);
 	void Assign(std::size_t index);
+	void RunUpdate(const std::string& text);
+	void TellUpdate();
 	void Publish();
 	void Tell(const char* message);
 	void SavePreferences();
@@ -118,6 +121,11 @@ private:
 	// selected or the position may have changed.
 	std::string m_AssignCallsign;
 	std::vector<ESLocalSquawks::CodeSpan> m_AssignSpans;
+
+	ESLocalSquawks::UpdateCheck m_Update;
+	bool m_UpdateAtStart;	// whether to look when EuroScope starts
+	bool m_UpdateStarted;	// that has been done, or was not wanted
+	bool m_UpdateAsked;		// the user is waiting for the answer
 
 	UINT_PTR m_SettingsTimer;
 	bool m_SettingsOpen;

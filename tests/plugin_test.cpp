@@ -3,8 +3,9 @@
 //   rc /fo plugin.res ESLocalSquawks\ESLocalSquawks.rc
 //   cl /EHsc /std:c++17 /DDllSpecEuroScope= "/DESINDEX=void *" /IESLocalSquawks\sdk tests\plugin_test.cpp
 //      ESLocalSquawks\Plugin.cpp ESLocalSquawks\RadarScreen.cpp ESLocalSquawks\RangeDialog.cpp ESLocalSquawks\ListView.cpp
-//      ESLocalSquawks\Files.cpp ESLocalSquawks\Squawk.cpp plugin.res user32.lib gdi32.lib advapi32.lib comctl32.lib
+//      ESLocalSquawks\Files.cpp ESLocalSquawks\Squawk.cpp ESLocalSquawks\Updates.cpp plugin.res user32.lib gdi32.lib advapi32.lib comctl32.lib
 //   plugin_test [folder]		with a folder, writes a picture of the dialog, settings.bmp
+//   plugin_test github			only asks the real GitHub which version is the latest
 
 #include "../ESLocalSquawks/Plugin.hpp"
 #include "../ESLocalSquawks/resource.h"
@@ -382,6 +383,77 @@ void Run(const std::string& ese)
 	CHECK(g_Dialogs == 4);
 }
 
+std::string g_Latest;
+int g_Asks = 0;
+int g_Pages = 0;
+
+// Seconds of EuroScope, until the answer has been told. Then what was said.
+std::string Seconds(CLocalSquawksPlugin& plugin)
+{
+	g_Messages.clear();
+	for (int i = 0; i < 20; ++i)
+	{
+		plugin.OnTimer(2);
+		Sleep(5);
+	}
+	std::string text;
+	for (const std::string& message : g_Messages)
+		text += message + ";";
+	return text;
+}
+
+void Updates()
+{
+	using ESLocalSquawks::UpdateCheck;
+	CHECK(UpdateCheck::VersionIn("https://github.com/compunutter/ESLocalSquawks/releases/tag/v1.10.2") == "1.10.2");
+	for (const char* wrong : { "", "https://github.com/login", "/releases/tag/v", "/releases/tag/v1.4", "/releases/tag/v1.4.0-beta", "/releases/tag/v1.4.0/x" })
+		CHECK(UpdateCheck::VersionIn(wrong).empty());
+	CHECK(UpdateCheck::IsNewer("1.10.0", "1.9.9") && UpdateCheck::IsNewer("2.0.0", "1.9.9") && UpdateCheck::IsNewer("1.4.1", "1.4.0"));
+	CHECK(!UpdateCheck::IsNewer("1.4.0", "1.4.0") && !UpdateCheck::IsNewer("1.3.9", "1.4.0") && !UpdateCheck::IsNewer("", "1.4.0"));
+
+	UpdateCheck::Ask = [] { ++g_Asks; return g_Latest; };
+	UpdateCheck::OpenPage = [] { ++g_Pages; };
+	const std::string mine = ESLocalSquawks::kVersion;
+	g_Settings.clear();
+
+	// At the start only a newer version is worth a message, and it does not open anything.
+	g_Latest = "99.0.0";
+	CLocalSquawksPlugin plugin;
+	CHECK(Seconds(plugin).find("ESLocalSquawks 99.0.0 is available. You have " + mine + ". Type .lsq update") == 0);
+	CHECK(g_Asks == 1 && g_Pages == 0 && Seconds(plugin).empty() && g_Asks == 1);
+	for (const char* quiet : { "", ESLocalSquawks::kVersion, "1.0.0" })
+	{
+		g_Latest = quiet;
+		CLocalSquawksPlugin other;
+		CHECK(Seconds(other).empty());
+	}
+	CHECK(g_Asks == 4);
+
+	// By hand there is always an answer.
+	g_Latest = "99.0.0";
+	plugin.OnCompileCommand(".lsq update");
+	CHECK(Seconds(plugin).find("Its page opens in your browser") != std::string::npos && g_Pages == 1);
+	g_Latest = mine;
+	plugin.OnCompileCommand(".lsq update");
+	CHECK(Seconds(plugin) == "ESLocalSquawks " + mine + " is the latest version;");
+	g_Latest = "";
+	plugin.OnCompileCommand(".lsq update");
+	CHECK(Seconds(plugin) == "GitHub could not be reached to look for a new version;" && g_Pages == 1);
+
+	// Turned off, the next start does not ask. By hand it still does.
+	g_Latest = "99.0.0";
+	g_Asks = 0;
+	plugin.OnCompileCommand(".lsq update OFF");
+	CLocalSquawksPlugin off;
+	CHECK(Seconds(off).empty() && g_Asks == 0);
+	off.OnCompileCommand(".lsq update");
+	CHECK(!Seconds(off).empty() && g_Asks == 1);
+	off.OnCompileCommand(".lsq update on");
+	CLocalSquawksPlugin on;
+	CHECK(!Seconds(on).empty() && g_Asks == 2);
+	g_Settings.clear();
+}
+
 DWORD WINAPI Work(void* desktop)
 {
 	SetThreadDesktop(static_cast<HDESK>(desktop));
@@ -393,6 +465,7 @@ DWORD WINAPI Work(void* desktop)
 		std::fputs("[POSITIONS]\nEGDY_APP:Yeovil Radar:127.350:DYA:-:EGDY:APP:-:-:7402:7436:4320:4321:N051.00.33.000:W002.38.19.000\n", file);
 		std::fclose(file);
 	}
+	Updates();
 	Run(ese);
 	DeleteFileA(ese.c_str());
 	return 0;
@@ -402,6 +475,12 @@ DWORD WINAPI Work(void* desktop)
 
 int main(int argc, char** argv)
 {
+	if (argc > 1 && std::strcmp(argv[1], "github") == 0)
+	{
+		const std::string latest = ESLocalSquawks::UpdateCheck::Ask();
+		std::printf("latest release: %s\n", latest.c_str());
+		return latest.empty() ? 1 : 0;
+	}
 	g_Picture = argc > 1 ? argv[1] : "";
 	const HDESK desktop = CreateDesktopA("ESLocalSquawksTest", NULL, NULL, 0, GENERIC_ALL, NULL);
 	const HANDLE thread = desktop != NULL ? CreateThread(NULL, 0, &Work, desktop, 0, NULL) : NULL;
