@@ -351,7 +351,7 @@ void CLocalSquawksPlugin::SavePreferences()
 	SaveDataToSettings("Collapsed", "Show only the title bar of the local squawk list", m_Collapsed ? "1" : "0");
 	SaveDataToSettings(
 		"Used",
-		"Hide or strike squawk codes seen on radar",
+		"Hide or strike squawk codes in use",
 		m_UsedMode == ESLocalSquawks::UsedStyle::Hide ? "hide" : "strike");
 	SaveDataToSettings("Limit", "How many squawk codes to show (0 is all)", std::to_string(m_Limit).c_str());
 	SaveDataToSettings("ListColumns", "Local squawk list columns", std::to_string(m_Columns).c_str());
@@ -698,9 +698,10 @@ void CLocalSquawksPlugin::LoadRange(bool announce)
 	TakeSnapshot();
 }
 
+// Codes that are worn, and those that are assigned but not worn yet, such as by a departure.
 void CLocalSquawksPlugin::CollectTraffic()
 {
-	std::vector<int> worn;
+	std::vector<int> used;
 	for (EuroScopePlugIn::CRadarTarget target = RadarTargetSelectFirst();
 		target.IsValid();
 		target = RadarTargetSelectNext(target))
@@ -709,11 +710,20 @@ void CLocalSquawksPlugin::CollectTraffic()
 		const char* squawk = position.GetSquawk();
 		int code = 0;
 		if (squawk != NULL && ESLocalSquawks::ParseSquawkCode(squawk, code))
-			worn.push_back(code);
+			used.push_back(code);
 	}
-	if (worn != m_Used)
+	for (EuroScopePlugIn::CFlightPlan plan = FlightPlanSelectFirst();
+		plan.IsValid();
+		plan = FlightPlanSelectNext(plan))
 	{
-		m_Used.swap(worn);
+		const char* squawk = plan.GetControllerAssignedData().GetSquawk();
+		int code = 0;
+		if (squawk != NULL && ESLocalSquawks::ParseSquawkCode(squawk, code))
+			used.push_back(code);
+	}
+	if (used != m_Used)
+	{
+		m_Used.swap(used);
 		RebuildRows();
 	}
 }
@@ -849,24 +859,6 @@ void CLocalSquawksPlugin::OpenSettings()
 	LoadRange(true);
 }
 
-// Codes that are worn, and those that are assigned but not worn yet: two departures must not
-// get the same one.
-std::vector<int> CLocalSquawksPlugin::TakenCodes()
-{
-	CollectTraffic();
-	std::vector<int> taken = m_Used;
-	for (EuroScopePlugIn::CFlightPlan plan = FlightPlanSelectFirst();
-		plan.IsValid();
-		plan = FlightPlanSelectNext(plan))
-	{
-		const char* squawk = plan.GetControllerAssignedData().GetSquawk();
-		int code = 0;
-		if (squawk != NULL && ESLocalSquawks::ParseSquawkCode(squawk, code))
-			taken.push_back(code);
-	}
-	return taken;
-}
-
 void CLocalSquawksPlugin::OpenAssignMenu(RECT area)
 {
 	EnsureLoaded();
@@ -887,11 +879,11 @@ void CLocalSquawksPlugin::OpenAssignMenu(RECT area)
 		m_AssignSpans.resize(kMostRanges);
 
 	const int plain = EuroScopePlugIn::POPUP_ELEMENT_NO_CHECKBOX;
-	const std::vector<int> taken = TakenCodes();
+	CollectTraffic();
 	OpenPopupList(area, ("Squawk " + m_AssignCallsign).c_str(), 2);
 	for (std::size_t i = 0; i < m_AssignSpans.size(); ++i)
 	{
-		const std::size_t available = ESLocalSquawks::AssignableCodes(m_AssignSpans[i], taken).size();
+		const std::size_t available = ESLocalSquawks::AssignableCodes(m_AssignSpans[i], m_Used).size();
 		const std::string name = ESLocalSquawks::FormatNamedSpan(m_AssignSpans[i], m_Names);
 		const std::string count = available == 0 ? "none free" : std::to_string(available) + " free";
 		AddPopupListElement(name.c_str(), count.c_str(), kFunctionAssignRange + static_cast<int>(i), false, plain, available == 0, false);
@@ -917,7 +909,8 @@ void CLocalSquawksPlugin::Assign(std::size_t index)
 		return;
 	}
 	// Looked up again, because a code may have gone while the menu was open.
-	const std::vector<int> codes = ESLocalSquawks::AssignableCodes(span, TakenCodes());
+	CollectTraffic();
+	const std::vector<int> codes = ESLocalSquawks::AssignableCodes(span, m_Used);
 	if (codes.empty())
 	{
 		Tell(("No free code in " + ESLocalSquawks::FormatNamedSpan(span, m_Names)).c_str());
@@ -1241,6 +1234,14 @@ void CLocalSquawksPlugin::OnControllerPositionUpdate(EuroScopePlugIn::CControlle
 	if (!changed)
 		return;
 	LoadRange(false);
+}
+
+// Whoever assigned it, and by whatever means. The list collects the codes when it is drawn.
+void CLocalSquawksPlugin::OnFlightPlanControllerAssignedDataUpdate(EuroScopePlugIn::CFlightPlan FlightPlan, int DataType)
+{
+	(void)FlightPlan;
+	if (DataType == EuroScopePlugIn::CTR_DATA_TYPE_SQUAWK)
+		Publish();
 }
 
 void CLocalSquawksPlugin::OnFunctionCall(int FunctionId, const char* sItemString, POINT Pt, RECT Area)

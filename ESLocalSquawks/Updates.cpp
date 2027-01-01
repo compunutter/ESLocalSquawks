@@ -17,7 +17,7 @@
 namespace ESLocalSquawks
 {
 
-const char kVersion[] = "1.4.0";
+const char kVersion[] = "1.5.0";
 const char kReleases[] = "https://github.com/compunutter/ESLocalSquawks/releases/latest";
 
 namespace

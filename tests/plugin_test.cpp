@@ -169,6 +169,17 @@ std::string AssignedTo(const std::string& callsign)
 	return g_Aircraft[reinterpret_cast<std::size_t>(HandleOf(callsign)) - 1].assigned;
 }
 
+// The codes that the list crosses out, as of its next drawing.
+std::string Crossed(CLocalSquawksPlugin& plugin)
+{
+	plugin.CollectTraffic();
+	std::string text;
+	for (const ESLocalSquawks::CodeRow& row : plugin.Rows())
+		if (row.used)
+			text += ESLocalSquawks::FormatCode(row.code) + ";";
+	return text;
+}
+
 std::function<void(HWND)> g_Steps;
 int g_Dialogs = 0;
 
@@ -277,11 +288,26 @@ void Run(const std::string& ese)
 	const int assign = g_Functions["Assign squawk from local range"];
 	CHECK(assign > 0);
 
+	// Worn or only assigned, a code is crossed out. Other ways of assigning count too.
+	plugin.EnsureLoaded();
+	CHECK(Crossed(plugin) == "7402;7403;" && plugin.FreeText() == "29 free");
+	g_Aircraft[2].assigned = "7410";
+	CHECK(Crossed(plugin) == "7402;7403;7410;" && plugin.FreeText() == "28 free");
+	g_Aircraft[2].worn = "7410";
+	CHECK(Crossed(plugin) == "7402;7403;7410;" && plugin.FreeText() == "28 free");
+	g_Aircraft[2].assigned = g_Aircraft[2].worn = "";
+	CHECK(Crossed(plugin) == "7402;7403;" && plugin.FreeText() == "29 free");
+	plugin.OnCompileCommand(".lsq hide");
+	plugin.CollectTraffic();
+	CHECK(!plugin.Rows().empty() && plugin.Rows()[0].code == 7404);
+	plugin.OnCompileCommand(".lsq strike");
+
 	// The position has two ranges, without names.
 	CHECK(OpenMenu(plugin, "NAVY3") == "7402-7436|27 free;4320-4321|2 free;Edit ranges...|;");
 	g_Asel = "BAW4";		// the menu stays about the aircraft that was clicked
 	Call(plugin, g_Popup[0].function);
 	CHECK(AssignedTo("NAVY3") == "7404");
+	CHECK(Crossed(plugin) == "7402;7403;7404;");
 	CHECK(AssignedTo("BAW4") == "2201");
 	Call(plugin, g_Popup[1].function);
 	CHECK(AssignedTo("NAVY3") == "7404");	// a menu is good for one choice

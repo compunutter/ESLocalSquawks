@@ -31,6 +31,7 @@ public:
 	virtual bool OnCompileCommand(const char* sCommandLine);
 	virtual void OnTimer(int Counter);
 	virtual void OnControllerPositionUpdate(EuroScopePlugIn::CController Controller);
+	virtual void OnFlightPlanControllerAssignedDataUpdate(EuroScopePlugIn::CFlightPlan FlightPlan, int DataType);
 	virtual void OnFunctionCall(int FunctionId, const char* sItemString, POINT Pt, RECT Area);
 
 	bool Visible() const { return m_Visible; }
@@ -58,7 +59,6 @@ private:
 	void OpenSettingsSoon();
 	void OpenSettings();
 	static void CALLBACK SettingsTimer(HWND window, UINT message, UINT_PTR timer, DWORD time);
-	std::vector<int> TakenCodes();
 	void OpenAssignMenu(RECT area);
 	void Assign(std::size_t index);
 	void RunUpdate(const std::string& text);
@@ -110,7 +110,7 @@ private:
 	bool m_Truncated;
 	std::vector<ESLocalSquawks::CodeSpan> m_Spans;
 	std::vector<int> m_Range;
-	std::vector<int> m_Used;
+	std::vector<int> m_Used;	// worn by a radar target, or assigned to a flight plan
 	std::vector<ESLocalSquawks::CodeRow> m_Rows;
 	std::vector<std::string> m_RangeLines;
 	std::string m_FreeText;

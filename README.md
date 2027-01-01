@@ -1,6 +1,6 @@
 # ESLocalSquawks
 
-EuroScope list of the local squawk range for the position you are logged in as. Codes that an aircraft is already wearing are crossed out, or dropped, so the next free code is the one you can see.
+EuroScope list of the local squawk range for the position you are logged in as. Codes that are assigned to an aircraft, or that one is already wearing, are crossed out, or dropped, so the next free code is the one you can see.
 
 ![The squawk list with four codes crossed out](docs/list.png)
 
@@ -31,7 +31,7 @@ With more than one range, the codes of each range start on a new row, with a lin
 
 The codes underneath are not clickable and do not take aircraft selects. To give one to an aircraft, see [Assigning a code](#assigning-a-code).
 
-A code is in use when any radar target, correlated or not, is wearing it. The assigned flight-plan squawk is ignored. Squawks are octal: 7207 is followed by 7210, not 7208.
+A code is in use when any radar target, correlated or not, is wearing it, or when any flight plan has it assigned, from a EuroScope list or any other way. So a code is crossed out as soon as it is given to a departure, before the pilot sets it. Squawks are octal: 7207 is followed by 7210, not 7208.
 
 | Choice | Default |
 |---|---|
@@ -63,7 +63,7 @@ The plugin adds the function **Assign squawk from local range** to EuroScope. To
 
 Clicking the squawk of an aircraft then shows the local ranges, with how many codes each has left. Choose one, and the aircraft is assigned the first free code of it. The function works on a tag item too.
 
-A code is free here when no radar target is wearing it and no flight plan has it assigned, so two departures do not get the same one. The count can be lower than in the plugin's own list, which only looks at the radar. 7500, 7600 and 7700 are never given out. EuroScope refuses the code when another controller is tracking the aircraft, and the plugin says so in its chat tab.
+A code is free here when it is not crossed out in the list, so two departures do not get the same one. 7500, 7600 and 7700 are never given out. EuroScope refuses the code when another controller is tracking the aircraft, and the plugin says so in its chat tab.
 
 ## Where the range comes from
 
